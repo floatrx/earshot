@@ -8,3 +8,12 @@ final class StatusItemTests: XCTestCase {
         XCTAssertEqual(StatusIcon.symbol(recording: false, processing: false), "waveform")
     }
 }
+
+final class DockIconTests: XCTestCase {
+    func testDockIconFollowsTheSetting() {
+        XCTAssertTrue(DockIcon.whileWindowOpen.showsIcon(windowVisible: true))
+        XCTAssertFalse(DockIcon.whileWindowOpen.showsIcon(windowVisible: false))
+        XCTAssertTrue(DockIcon.always.showsIcon(windowVisible: false))
+        XCTAssertFalse(DockIcon.never.showsIcon(windowVisible: true))
+    }
+}

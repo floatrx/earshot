@@ -35,6 +35,9 @@ private struct GeneralTab: View {
                     Button("Змінити…") { pick(\.pipelineDir) }
                 }
             }
+            Picker("Іконка в Доку", selection: $settings.dockIcon) {
+                ForEach(DockIcon.allCases) { Text($0.title).tag($0) }
+            }
             Picker("Розкладка вікна", selection: $settings.layout) {
                 ForEach(WindowLayout.allCases) { Text($0.title).tag($0) }
             }

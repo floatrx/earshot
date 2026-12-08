@@ -8,7 +8,18 @@ final class MainWindowController: NSObject, NSWindowDelegate {
     private let model: AppModel
     private var window: NSWindow?
 
-    init(model: AppModel) { self.model = model }
+    init(model: AppModel) {
+        self.model = model
+        super.init()
+        model.settings.onDockIconChange = { [weak self] in self?.applyDockIcon() }
+        applyDockIcon()
+    }
+
+    /// Dock icon (with ⌘-Tab and the app menu) or menu bar only, per Settings and the window state.
+    func applyDockIcon() {
+        let show = model.settings.dockIcon.showsIcon(windowVisible: window?.isVisible == true)
+        NSApp.setActivationPolicy(show ? .regular : .accessory)
+    }
 
     var isFrontmost: Bool { window?.isVisible == true && window?.isKeyWindow == true && NSApp.isActive }
 
@@ -17,15 +28,19 @@ final class MainWindowController: NSObject, NSWindowDelegate {
     func show() {
         let window = self.window ?? make()
         self.window = window
-        NSApp.activate(ignoringOtherApps: true)
         window.makeKeyAndOrderFront(nil)
+        applyDockIcon()
+        NSApp.activate(ignoringOtherApps: true)
     }
 
-    func hide() { window?.orderOut(nil) }
+    func hide() {
+        window?.orderOut(nil)
+        applyDockIcon()
+    }
 
     /// Closing hides the window, so its state (selection, tab) survives the next click.
     func windowShouldClose(_ sender: NSWindow) -> Bool {
-        sender.orderOut(nil)
+        hide()
         return false
     }
 

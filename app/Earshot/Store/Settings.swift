@@ -21,6 +21,28 @@ enum WindowLayout: String, CaseIterable, Identifiable {
     var title: String { self == .compact ? "Компактна — проєкт у меню над списком" : "Класична — колонка проєктів" }
 }
 
+/// When earshot shows a Dock icon (with ⌘-Tab and the app menu).
+enum DockIcon: String, CaseIterable, Identifiable {
+    case whileWindowOpen, always, never
+    var id: String { rawValue }
+    var title: String {
+        switch self {
+        case .whileWindowOpen: "Коли вікно відкрите"
+        case .always: "Завжди"
+        case .never: "Ніколи (лише меню-бар)"
+        }
+    }
+
+    /// Regular (Dock icon) or accessory (menu bar only) for the current window state.
+    func showsIcon(windowVisible: Bool) -> Bool {
+        switch self {
+        case .whileWindowOpen: windowVisible
+        case .always: true
+        case .never: false
+        }
+    }
+}
+
 enum SecretKey: String, CaseIterable {
     case openai, anthropic
     var envName: String { self == .openai ? "OPENAI_API_KEY" : "ANTHROPIC_API_KEY" }
@@ -36,6 +58,14 @@ final class AppSettings {
     var pipelineDir: URL { didSet { defaults.set(pipelineDir.path, forKey: "pipelineDir") } }
     var provider: LLMProvider { didSet { defaults.set(provider.rawValue, forKey: "llmProvider") } }
     var layout: WindowLayout { didSet { defaults.set(layout.rawValue, forKey: "windowLayout") } }
+    var dockIcon: DockIcon {
+        didSet {
+            defaults.set(dockIcon.rawValue, forKey: "dockIcon")
+            onDockIconChange?()
+        }
+    }
+    /// Set by the window controller, so a change in Settings applies at once.
+    var onDockIconChange: (() -> Void)?
     private(set) var savedKeys: Set<SecretKey> = []
 
     init(defaults: UserDefaults = .standard) {
@@ -46,6 +76,7 @@ final class AppSettings {
         pipelineDir = defaults.string(forKey: "pipelineDir").map(URL.init(fileURLWithPath:)) ?? Self.defaultPipelineDir()
         provider = LLMProvider(rawValue: defaults.string(forKey: "llmProvider") ?? "") ?? .auto
         layout = WindowLayout(rawValue: defaults.string(forKey: "windowLayout") ?? "") ?? .compact
+        dockIcon = DockIcon(rawValue: defaults.string(forKey: "dockIcon") ?? "") ?? .whileWindowOpen
         savedKeys = Set(SecretKey.allCases.filter { Keychain.app.read($0.rawValue) != nil })
     }
 
