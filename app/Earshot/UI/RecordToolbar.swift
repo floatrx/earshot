@@ -49,12 +49,17 @@ struct RecordToolbar: ToolbarContent {
             }
         }
         if #available(macOS 26.0, *) {
-            ToolbarSpacer(.fixed, placement: .primaryAction)
+            // Its own item without a shared glass capsule: next to «Записати», not merged into it.
+            ToolbarItem(placement: .primaryAction) { settingsButton }
+                .sharedBackgroundVisibility(.hidden)
+        } else {
+            ToolbarItem(placement: .primaryAction) { settingsButton }
         }
-        ToolbarItem(placement: .primaryAction) {
-            Button { model.showSettings?() } label: { Label("Налаштування", systemImage: "gearshape") }
-                .help("Налаштування")
-        }
+    }
+
+    private var settingsButton: some View {
+        Button { model.showSettings?() } label: { Label("Налаштування", systemImage: "gearshape") }
+            .help("Налаштування")
     }
 
     private var projectNames: [String] {

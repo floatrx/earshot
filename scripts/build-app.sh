@@ -14,6 +14,16 @@ app="$build/Build/Products/Release/earshot.app"
 codesign --verify --deep --strict "$app"
 echo "built: $app"
 if [ "${1:-}" = "--install" ]; then
+  # Quit the running copy first (a recording is finished properly by the app itself), then replace and relaunch.
+  if pgrep -f "/Applications/earshot.app/Contents/MacOS/earshot" >/dev/null; then
+    osascript -e 'tell application id "net.floatrx.earshot" to quit' >/dev/null 2>&1 || true
+    for _ in 1 2 3 4 5 6 7 8 9 10; do pgrep -f "/Applications/earshot.app/Contents/MacOS/earshot" >/dev/null || break; sleep 0.5; done
+  fi
   ditto "$app" /Applications/earshot.app
-  echo "installed: /Applications/earshot.app"
+  codesign --verify --deep --strict /Applications/earshot.app
+  built=$(codesign -dvvv "$app" 2>&1 | sed -n 's/^CDHash=//p')
+  installed=$(codesign -dvvv /Applications/earshot.app 2>&1 | sed -n 's/^CDHash=//p')
+  [ "$built" = "$installed" ] || { echo "installed app differs from the build ($installed vs $built)" >&2; exit 1; }
+  open /Applications/earshot.app
+  echo "installed and relaunched: /Applications/earshot.app (CDHash $installed)"
 fi
