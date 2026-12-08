@@ -246,6 +246,7 @@ enum AIHandoff {
         if kind == .full {
             lines.append("Повна розмова: `\(transcript)`")
             lines.append("Спершу прочитай вижимку; у повну розмову йди за цитатами й деталями.")
+            lines.append("Задачі — у розділі «Задачі» вижимки; візьми ту, яку я назву.")
         } else {
             lines.append("Прочитай вижимку.")
         }

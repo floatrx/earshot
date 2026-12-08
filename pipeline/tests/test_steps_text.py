@@ -193,3 +193,15 @@ def test_no_owner_note_leaves_no_placeholder(meeting, fake_llm):
 ])
 def test_topic_of(md, topic):
     assert steps_text.topic_of(md) == topic
+
+
+def test_summary_prompt_asks_for_tasks_after_tldr(meeting, fake_llm):
+    (meeting / "transcript-clean.md").write_text("# Транскрипт\n")
+    fake_llm.reply = "# Зустріч\n"
+    steps_text.summary(meeting)
+    prompt = fake_llm.calls[0]["prompt"]
+    rules = prompt[:prompt.index("Example (style only)")]
+    assert rules.index("## TL;DR") < rules.index("## Задачі") < rules.index("## Обговорені теми")
+    assert "Готово, коли" in rules and "Задач не обговорювали." in rules
+    example = prompt[prompt.index("Example (style only)"):]
+    assert example.index("## TL;DR") < example.index("## Задачі") < example.index("## Обговорені теми")

@@ -17,6 +17,7 @@ final class AIHandoffTests: XCTestCase {
         XCTAssertTrue(text.contains("Мій опис дзвінка: синк з TL"))
         XCTAssertTrue(text.contains("Вижимка: `/Users/x/Meetings/Acme/2026-12-08 1915 Запис/summary.md`"))
         XCTAssertTrue(text.contains("Повна розмова: `/Users/x/Meetings/Acme/2026-12-08 1915 Запис/transcript-clean.md`"))
+        XCTAssertTrue(text.hasSuffix("Задачі — у розділі «Задачі» вижимки; візьми ту, яку я назву."))
     }
 
     func testSummaryOnlyAndPathsOnly() {
