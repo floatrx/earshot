@@ -120,6 +120,25 @@ struct StepStatus: Codable, Hashable {
     var error: String?
     var retryable: Bool?
     var skipped: Bool?
+    /// Chunks transcribed so far; written by the transcribe step only.
+    var progress: StepProgress?
+}
+
+struct StepProgress: Codable, Hashable {
+    var done: Int
+    var total: Int
+}
+
+/// Human names of the pipeline steps, for chips and the menu.
+enum StepNames {
+    static func label(_ step: String, progress: StepProgress? = nil) -> String {
+        let name = [
+            "encode": "Підготовка аудіо", "transcribe": "Розпізнавання", "merge": "Зведення доріжок",
+            "clean": "Імена й чистка", "summary": "Вижимка", "render": "PDF", "telegram": "Telegram",
+        ][step] ?? step
+        guard let p = progress, p.total > 0 else { return name }
+        return "\(name) \(min(p.done + 1, p.total))/\(p.total)"
+    }
 }
 
 struct StatusFile: VersionedContract, Hashable {

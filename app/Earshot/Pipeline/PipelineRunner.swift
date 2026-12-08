@@ -63,7 +63,8 @@ final class PipelineRunner {
         let poll = Task { [weak self] in
             while !Task.isCancelled {
                 let st = try? ContractIO.load(StatusFile.self, from: job.dir.appendingPathComponent("status.json"))
-                await MainActor.run { self?.currentStep = st?.firstPending }
+                let label = st.flatMap { s in s.firstPending.map { StepNames.label($0, progress: s.steps[$0]?.progress) } }
+                await MainActor.run { self?.currentStep = label }
                 try? await Task.sleep(for: .seconds(2))
             }
         }

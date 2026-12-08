@@ -54,13 +54,25 @@ def step_transcribe(d: Path) -> None:
     work = d / "work"
     work.mkdir(exist_ok=True)
     client = None
+    tracks = [t for t in load_meeting(d).tracks if not audio.is_empty(audio.track_path(d, t))]
+    plans = {t: _chunks(d, t) for t in tracks}
+    progress = {"done": 0, "total": sum(len(c) for c in plans.values())}
+
+    def report() -> None:
+        # The app shows "Розпізнавання done/total"; the API gives no finer progress than a chunk.
+        Status.load(d).mark("transcribe", "running", progress=dict(progress))
+
+    def chunk_done() -> None:
+        progress["done"] += 1
+        report()
+
+    report()
     for track in load_meeting(d).tracks:
-        src = audio.track_path(d, track)
-        if audio.is_empty(src):
-            segs: list[transcribe.Segment] = []
-        else:
+        if track in plans:
             client = client or make_client()
-            segs = transcribe.transcribe_track(track, _chunks(d, track), work, client)
+            segs = transcribe.transcribe_track(track, plans[track], work, client, on_chunk=chunk_done)
+        else:
+            segs = []
         transcribe.save_segments(work / f"{track}-segments.json", segs)
 
 

@@ -16,11 +16,19 @@ final class MeetingChipTests: XCTestCase {
     func testChips() {
         XCTAssertEqual(ref(ended: false).chip(recordingDir: nil), .interruptedOrRecording)
         XCTAssertEqual(ref().chip(recordingDir: nil), .queued)
-        XCTAssertEqual(ref(steps: ["clean": .running, "summary": .pending]).chip(recordingDir: nil), .processing("clean"))
+        XCTAssertEqual(ref(steps: ["clean": .running, "summary": .pending]).chip(recordingDir: nil), .processing("Імена й чистка"))
         XCTAssertEqual(ref(steps: ["render": .failed]).chip(recordingDir: nil), .failed("render"))
         XCTAssertEqual(ref(steps: [:], unknown: 2).chip(recordingDir: nil), .unknownSpeakers(2))
         XCTAssertEqual(ref(steps: [:]).chip(recordingDir: nil), .done)
-        XCTAssertEqual(MeetingChip.processing("clean").title, "Обробка: clean")
+        XCTAssertEqual(MeetingChip.processing("Вижимка").title, "Обробка: Вижимка")
         XCTAssertEqual(MeetingChip.unknownSpeakers(2).title, "⚠️ 2 невідомих")
+    }
+
+    func testTranscribeChipShowsTheChunkInFlight() {
+        XCTAssertEqual(StepNames.label("transcribe", progress: StepProgress(done: 0, total: 2)), "Розпізнавання 1/2")
+        XCTAssertEqual(StepNames.label("transcribe", progress: StepProgress(done: 1, total: 2)), "Розпізнавання 2/2")
+        XCTAssertEqual(StepNames.label("transcribe", progress: StepProgress(done: 2, total: 2)), "Розпізнавання 2/2")
+        XCTAssertEqual(StepNames.label("transcribe"), "Розпізнавання")
+        XCTAssertEqual(StepNames.label("mystery"), "mystery")
     }
 }

@@ -138,3 +138,21 @@ def test_import_takes_duration_from_audio(tmp_path, monkeypatch):
     start, end = datetime.fromisoformat(m["startedAt"]), datetime.fromisoformat(m["endedAt"])
     assert abs((end - start).total_seconds() - 90) < 2
     assert abs(end.timestamp() - 1_700_000_000) < 2
+
+
+def test_transcribe_reports_chunk_progress_in_status(meeting_dir, monkeypatch):
+    seen = []
+    monkeypatch.setattr(cli.audio, "is_empty", lambda p: False)
+    monkeypatch.setattr(cli, "_chunks", lambda d, t: ["c0", "c1"] if t == "mic" else ["c0"])
+    monkeypatch.setattr(cli, "make_client", lambda: object())
+
+    def fake_track(track, chunks, work, client, on_chunk=None):
+        for _ in chunks:
+            seen.append(Status.load(meeting_dir).steps["transcribe"]["progress"])
+            on_chunk()
+        return []
+
+    monkeypatch.setattr(cli.transcribe, "transcribe_track", fake_track)
+    cli.step_transcribe(meeting_dir)
+    assert seen == [{"done": 0, "total": 3}, {"done": 1, "total": 3}, {"done": 2, "total": 3}]
+    assert Status.load(meeting_dir).steps["transcribe"]["progress"] == {"done": 3, "total": 3}

@@ -84,12 +84,13 @@ def _raw_segments(resp: dict) -> list[dict]:
     return [s for s in resp.get("segments") or [] if (s.get("text") or "").strip()]
 
 
-def transcribe_track(track: str, chunks: list[Chunk], work: Path, client) -> list[Segment]:
+def transcribe_track(track: str, chunks: list[Chunk], work: Path, client, on_chunk=None) -> list[Segment]:
     """Transcribe every chunk (cached at work/<track>-<i>.json) and return segments with global ids.
 
     system: chunk 1 labels become S1, S2, … in order of first appearance; later chunks are sent with
     references of the known speakers, a returned known name keeps its id, a new label gets the next id.
     mic: in each chunk the label with the most talk time is ME, any other label is MIC_OTHER.
+    on_chunk() is called after each chunk is transcribed (or read from the cache), for progress.
     """
     work = Path(work)
     work.mkdir(parents=True, exist_ok=True)
@@ -127,6 +128,8 @@ def transcribe_track(track: str, chunks: list[Chunk], work: Path, client) -> lis
                 else:
                     mapping[label] = f"S{next_id}"
                     next_id += 1
+        if on_chunk:
+            on_chunk()
         for s in raw:
             out.append(Segment(start=round(s["start"] + chunk.offset, 3), end=round(s["end"] + chunk.offset, 3),
                                speaker=mapping[s["speaker"]], text=s["text"].strip(), source=track))
