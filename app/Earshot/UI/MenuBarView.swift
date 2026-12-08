@@ -2,8 +2,19 @@ import SwiftUI
 
 struct MenuBarLabel: View {
     @Environment(AppModel.self) private var model
+    @Environment(\.openWindow) private var openWindow
 
     var body: some View {
+        icon.onAppear {
+            // `-openMain`: show the window at launch (screenshots, demo videos). The label renders at launch.
+            if AppModel.launchFlags.openMain {
+                openWindow(id: "main")
+                NSApp.activate(ignoringOtherApps: true)
+            }
+        }
+    }
+
+    @ViewBuilder private var icon: some View {
         if model.recorder.isRecording {
             HStack(spacing: 4) {
                 Image(systemName: "record.circle.fill").symbolRenderingMode(.palette).foregroundStyle(.red)

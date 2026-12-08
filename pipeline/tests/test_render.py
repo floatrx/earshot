@@ -28,3 +28,8 @@ def test_render_writes_html_and_pdfs(meeting_dir):
     assert "<h1>Зустріч</h1>" in (meeting_dir / "summary.html").read_text(encoding="utf-8")
     for pdf in ("summary.pdf", "transcript-clean.pdf"):
         assert (meeting_dir / pdf).read_bytes()[:5] == b"%PDF-"
+
+
+def test_page_has_screen_only_dark_mode():
+    css = render.page("# x")
+    assert "@media screen and (prefers-color-scheme: dark)" in css   # PDFs print with the light theme

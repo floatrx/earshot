@@ -22,6 +22,12 @@ th { background: #f2f2f2; } tr { page-break-inside: avoid; }
 blockquote { margin: 6pt 0; padding: 4pt 10pt; border-left: 3px solid #e0a800; background: #fff8e1; }
 code { font-family: Menlo, monospace; font-size: 9pt; background: #f4f4f4; padding: 0 2pt; }
 p { margin: 4pt 0; } hr { border: 0; border-top: 1px solid #ddd; margin: 12pt 0; }
+body { margin: 0 auto; max-width: 820px; padding: 4pt 2pt; }
+@media screen and (prefers-color-scheme: dark) {
+  body { background: #1e1e1e; color: #e6e6e6; }
+  h2, hr { border-color: #3a3a3a; } th, td { border-color: #444; } th { background: #2a2a2a; }
+  blockquote { background: #3a3220; border-left-color: #e0a800; } code { background: #2c2c2c; }
+}
 """
 
 _md = MarkdownIt("commonmark", {"breaks": True, "html": False}).enable("table")

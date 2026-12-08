@@ -13,16 +13,16 @@ struct EarshotApp: App {
         }
         .menuBarExtraStyle(.window)
 
-        Window("earshot", id: "main") {
-            Text("Головне вікно з'явиться в наступній версії.")
-                .padding(40)
-                .environment(model)
-        }
+        mainWindow
 
         Settings {
             SettingsView()
                 .environment(model)
         }
+    }
+
+    private var mainWindow: some Scene {
+        Window("earshot", id: "main") { MainWindow().environment(model) }
     }
 }
 
@@ -37,13 +37,18 @@ final class AppModel {
     var missingTools = DependencyCheck.missing()
     private(set) var interrupted: [MeetingRef] = []
 
+    /// Launch arguments: `-demo` (no auto-processing), `-openMain` (show the window at launch).
+    /// `-meetingsRoot <path>` works through the UserDefaults argument domain.
+    nonisolated static let launchFlags = (demo: CommandLine.arguments.contains("-demo"),
+                                          openMain: CommandLine.arguments.contains("-openMain"))
+
     init() {
         projects = ProjectStore(root: settings.meetingsRoot)
         meetings = MeetingStore(root: settings.meetingsRoot)
         runner = PipelineRunner(settings: settings)
         refreshInterrupted()
-        // A unit-test host must never touch the user's real meetings.
-        if ProcessInfo.processInfo.environment["XCTestConfigurationFilePath"] == nil {
+        // A unit-test host or a demo launch must never process the user's meetings.
+        if ProcessInfo.processInfo.environment["XCTestConfigurationFilePath"] == nil, !Self.launchFlags.demo {
             runner.resumeUnfinished()
         }
     }

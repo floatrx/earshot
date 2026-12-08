@@ -66,3 +66,35 @@ final class MeetingStore {
         try ContractIO.save(m, to: file)
     }
 }
+
+enum MeetingChip: Equatable {
+    case recording, interruptedOrRecording, interrupted, queued, processing(String), failed(String)
+    case unknownSpeakers(Int), done
+
+    var title: String {
+        switch self {
+        case .recording: "Запис"
+        case .interruptedOrRecording, .interrupted: "Запис перервано"
+        case .queued: "У черзі"
+        case .processing(let step): "Обробка: \(step)"
+        case .failed: "Помилка"
+        case .unknownSpeakers(let n): "⚠️ \(n) невідомих"
+        case .done: "Готово"
+        }
+    }
+}
+
+extension MeetingRef {
+    /// The status chip for the meeting list; `recordingDir` is the folder being recorded right now.
+    func chip(recordingDir: URL?) -> MeetingChip {
+        if recordingDir == url { return .recording }
+        guard let m = meeting else { return .failed("meeting.json") }
+        if m.endedAt == nil { return isInterrupted ? .interrupted : .interruptedOrRecording }
+        guard let st = status else { return .queued }
+        if let f = st.failed { return .failed(f.step) }
+        if let step = st.firstPending {
+            return st.steps[step]?.state == .running ? .processing(step) : .queued
+        }
+        return st.unknownSpeakers > 0 ? .unknownSpeakers(st.unknownSpeakers) : .done
+    }
+}
