@@ -30,6 +30,8 @@ class Status:
     steps: dict[str, dict] = field(default_factory=dict)
     unknownSpeakers: int = 0
     telegramSentVersion: int = 0
+    # Files of the version being sent that already went out, so a retry never sends them twice.
+    telegramSentFiles: list[str] = field(default_factory=list)
 
     @classmethod
     def load(cls, meeting_dir: Path) -> "Status":
@@ -43,6 +45,7 @@ class Status:
             st.steps = data.get("steps", {})
             st.unknownSpeakers = data.get("unknownSpeakers", 0)
             st.telegramSentVersion = data.get("telegramSentVersion", 0)
+            st.telegramSentFiles = list(data.get("telegramSentFiles", []))
         for step in STEPS:
             st.steps.setdefault(step, {"state": "pending"})
         return st
@@ -75,4 +78,5 @@ class Status:
         write_json_atomic(self.dir / "status.json", {
             "version": VERSION, "steps": {s: self.steps[s] for s in STEPS},
             "unknownSpeakers": self.unknownSpeakers, "telegramSentVersion": self.telegramSentVersion,
+            "telegramSentFiles": self.telegramSentFiles,
         })

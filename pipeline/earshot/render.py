@@ -94,10 +94,14 @@ def add_faces(body: str, d: Path) -> str:
 def html_to_pdf(html: Path, pdf: Path) -> None:
     if not Path(CHROME).exists():
         raise StepError("Google Chrome is not installed (needed to render PDFs)", retryable=False)
+    pdf.unlink(missing_ok=True)   # a stale PDF must not pass for a fresh one if Chrome writes nothing
     with tempfile.TemporaryDirectory(prefix="earshot-chrome-") as profile:
-        p = subprocess.run([CHROME, "--headless=new", "--disable-gpu", "--no-pdf-header-footer",
-                            f"--user-data-dir={profile}", f"--print-to-pdf={pdf}", html.as_uri()],
-                           capture_output=True, text=True, timeout=180, stdin=subprocess.DEVNULL)
+        try:
+            p = subprocess.run([CHROME, "--headless=new", "--disable-gpu", "--no-pdf-header-footer",
+                                f"--user-data-dir={profile}", f"--print-to-pdf={pdf}", html.as_uri()],
+                               capture_output=True, text=True, timeout=180, stdin=subprocess.DEVNULL)
+        except subprocess.TimeoutExpired as e:
+            raise StepError(f"Chrome did not print {pdf.name} in 3 min", retryable=True) from e
     if p.returncode != 0 or not pdf.exists() or pdf.read_bytes()[:5] != b"%PDF-":
         raise StepError(f"Chrome failed to print {pdf.name} (exit {p.returncode})", retryable=False)
 

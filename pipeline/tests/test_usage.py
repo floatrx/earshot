@@ -36,3 +36,9 @@ def test_openai_llm_call_records_its_tokens(tmp_path, monkeypatch):
 def test_a_broken_usage_file_never_fails_the_step(tmp_path):
     (tmp_path / "usage.json").write_text("{not json")
     usage.transcription(tmp_path, "m", 60)        # must not raise
+
+
+def test_a_usage_file_that_is_not_a_list_is_replaced_not_fatal(tmp_path):
+    (tmp_path / "usage.json").write_text('{"oops": 1}')
+    usage.transcription(tmp_path, "m", 60)
+    assert [e["kind"] for e in usage.load(tmp_path)] == ["transcribe"]

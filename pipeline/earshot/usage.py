@@ -19,7 +19,11 @@ def _file(work: Path) -> Path:
 
 def load(work: Path) -> list[dict]:
     f = _file(work)
-    return json.loads(f.read_text(encoding="utf-8")) if f.exists() else []
+    try:
+        data = json.loads(f.read_text(encoding="utf-8")) if f.exists() else []
+    except (OSError, ValueError):
+        return []
+    return data if isinstance(data, list) else []
 
 
 def record(work: Path, entry: dict) -> None:
@@ -31,7 +35,7 @@ def record(work: Path, entry: dict) -> None:
         tmp = _file(work).with_suffix(".json.tmp")
         tmp.write_text(json.dumps(entries, ensure_ascii=False, indent=1) + "\n", encoding="utf-8")
         os.replace(tmp, _file(work))
-    except (OSError, ValueError):
+    except Exception:   # cost bookkeeping must never fail a step that already paid for the call
         pass
 
 

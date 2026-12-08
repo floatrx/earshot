@@ -156,3 +156,11 @@ def test_transcribe_reports_chunk_progress_in_status(meeting_dir, monkeypatch):
     cli.step_transcribe(meeting_dir)
     assert seen == [{"done": 0, "total": 3}, {"done": 1, "total": 3}, {"done": 2, "total": 3}]
     assert Status.load(meeting_dir).steps["transcribe"]["progress"] == {"done": 3, "total": 3}
+
+
+def test_help_exits_zero():
+    assert cli.main(["--help"]) == 0
+
+
+def test_tool_timeouts_are_retryable():
+    assert cli._retryable(subprocess.TimeoutExpired(["ffmpeg"], 10))

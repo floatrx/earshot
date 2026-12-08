@@ -63,8 +63,14 @@ def send(d: Path, rerun: bool) -> str:
     token, chat = creds
     cap = caption(d, rerun)
     for i, name in enumerate(FILES):
+        if name in Status.load(d).telegramSentFiles:
+            continue   # went out before a retry; never send it twice
         _send_document(token, chat, d / name, cap if i == 0 else "Транскрипт")
+        st = Status.load(d)
+        st.telegramSentFiles.append(name)
+        st.save()
     st = Status.load(d)
     st.telegramSentVersion += 1
+    st.telegramSentFiles = []
     st.save()
     return "sent"

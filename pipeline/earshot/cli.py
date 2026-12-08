@@ -6,6 +6,7 @@ from __future__ import annotations
 
 import argparse
 import contextlib
+import subprocess
 import fcntl
 import json
 import os
@@ -134,7 +135,8 @@ def _retryable(e: BaseException) -> bool:
             return e.status_code >= 500
     except ImportError:
         pass
-    return isinstance(e, (TimeoutError, ConnectionError))
+    # A tool that timed out (ffmpeg, Chrome) is worth another try, like a network timeout.
+    return isinstance(e, (TimeoutError, ConnectionError, subprocess.TimeoutExpired))
 
 
 @contextlib.contextmanager
@@ -238,8 +240,8 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--relabel", action="store_true", help="rename speakers in the written texts, then re-render")
     try:
         args = ap.parse_args(argv)
-    except SystemExit:
-        return EXIT_USAGE
+    except SystemExit as e:
+        return 0 if e.code == 0 else EXIT_USAGE   # --help is not a usage error
     if args.from_step and args.from_step not in STEPS:
         print(f"earshot: --from must be one of {', '.join(STEPS)}", file=sys.stderr)
         return EXIT_USAGE

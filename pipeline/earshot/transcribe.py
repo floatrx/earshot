@@ -32,7 +32,11 @@ class Segment:
 
 
 def save_segments(path: Path, segs: list[Segment]) -> None:
-    path.write_text(json.dumps([asdict(s) for s in segs], ensure_ascii=False, indent=1), encoding="utf-8")
+    """Atomic: a crash mid-write must not leave a truncated file that every later step trips on."""
+    path = Path(path)
+    tmp = path.with_suffix(path.suffix + ".tmp")
+    tmp.write_text(json.dumps([asdict(s) for s in segs], ensure_ascii=False, indent=1), encoding="utf-8")
+    tmp.replace(path)
 
 
 def load_segments(path: Path) -> list[Segment]:

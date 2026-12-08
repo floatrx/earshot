@@ -84,3 +84,27 @@ def test_caption_names_the_call_by_title_then_topic(ready):
     m["title"] = "Синк з TL"
     (ready / "meeting.json").write_text(json.dumps(m, ensure_ascii=False))
     assert telegram.caption(ready, rerun=False) == "📝 Acme · 2026-12-08 · Синк з TL · 62 хв"
+
+
+def test_a_retry_after_a_failed_transcript_never_resends_the_summary(ready, monkeypatch):
+    sent, fail = [], {"transcript": True}
+
+    class Resp(io.BytesIO):
+        def __enter__(self): return self
+        def __exit__(self, *a): return False
+
+    def flaky(req, timeout):
+        name = "summary" if b'filename="summary.pdf"' in req.data else "transcript"
+        if name == "transcript" and fail.pop("transcript", False):
+            raise urllib.error.HTTPError(req.full_url, 502, "Bad Gateway", {}, io.BytesIO(b"{}"))
+        sent.append(name)
+        return Resp(json.dumps({"ok": True}).encode())
+
+    monkeypatch.setattr(telegram.urllib.request, "urlopen", flaky)
+    with pytest.raises(StepError):
+        telegram.send(ready, rerun=False)
+    assert sent == ["summary"] and Status.load(ready).telegramSentVersion == 0
+    assert telegram.send(ready, rerun=False) == "sent"
+    assert sent == ["summary", "transcript"]                  # the summary went out once
+    st = Status.load(ready)
+    assert st.telegramSentVersion == 1 and st.telegramSentFiles == []
