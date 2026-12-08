@@ -65,10 +65,10 @@ def test_link_new_label_gets_next_id(chunks, tmp_path):
     assert [s.speaker for s in third] == ["S2", "S3", "S1"]
 
 
-def test_refs_limited_to_4_and_3_to_10_seconds():
+def test_refs_limited_to_4_and_3_to_8_seconds():
     segs = []
     t = 0.0
-    for n, length in enumerate([9, 8, 7, 6, 5]):  # five speakers; S1 talks most
+    for n, length in enumerate([7.5, 7, 6.5, 6, 5]):  # five speakers; S1 talks most
         sp = f"S{n + 1}"
         segs.append(Segment(t, t + length, sp, "x", "system")); t += length + 1
         segs.append(Segment(t, t + 2, sp, "short", "system")); t += 3      # < 3 s: never a ref
@@ -77,8 +77,10 @@ def test_refs_limited_to_4_and_3_to_10_seconds():
     segs.append(Segment(t + 1, t + 4, "S3", "talks over", "system"))       # overlap: not clean
     refs = transcribe.pick_refs(segs)
     assert [r.speaker for r in refs] == ["S1", "S2", "S3", "S4"]
-    assert all(3 <= r.end - r.start <= 10 for r in refs)
-    assert refs[0].end - refs[0].start == 9 and refs[1].text == "x"
+    assert all(3 <= r.end - r.start <= 8 for r in refs)
+    assert refs[0].end - refs[0].start == 7.5 and refs[1].text == "x"
+    # A 10 s segment (it encoded to 10.08 s and the API rejected it) is never a reference.
+    assert transcribe.pick_refs([Segment(0, 10, "S9", "ten", "system")]) == []
 
 
 def test_empty_system_track_skips_api(chunks, tmp_path, monkeypatch):
@@ -115,6 +117,11 @@ def test_clip_data_url_cuts_real_audio(tmp_path):
                     "-ac", "1", "-ar", "16000", str(src)], check=True)
     chunks = [Chunk(src, 0.0, 10.0), Chunk(src, 10.0, 10.0)]
     url = transcribe.clip_data_url(chunks, 12.0, 16.0)       # lives in chunk 2 at 2..6 s
+    long = base64.b64decode(transcribe.clip_data_url(chunks, 0.0, 9.9).split(",", 1)[1])
+    (tmp_path / "long.mp3").write_bytes(long)
+    got = subprocess.run(["ffprobe", "-v", "error", "-show_entries", "format=duration", "-of", "csv=p=0",
+                          str(tmp_path / "long.mp3")], capture_output=True, text=True).stdout
+    assert float(got) <= 8.2                                  # clips are capped well under the API's 10 s
     data = base64.b64decode(url.split(",", 1)[1])
     clip = tmp_path / "clip.mp3"
     clip.write_bytes(data)

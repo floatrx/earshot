@@ -11,7 +11,9 @@ from .audio import Chunk, is_empty
 
 MODEL = "gpt-4o-transcribe-diarize"
 MAX_REF_SPEAKERS = 4
-REF_MIN, REF_MAX = 3.0, 10.0
+# The API takes 1.2–10 s; mp3 padding adds ~0.1 s, so keep a wide margin (a 10.0 s segment was rejected).
+REF_MIN, REF_MAX = 3.0, 8.0
+CLIP_MAX = 8.0
 MIC_OTHER = "MIC?"  # a non-dominant label on the mic track: echo, unless merge proves otherwise
 
 
@@ -59,8 +61,11 @@ def pick_refs(segs: list[Segment], limit: int = MAX_REF_SPEAKERS) -> list[Segmen
 def clip_data_url(chunks: list[Chunk], start: float, end: float) -> str:
     """Cut [start, end] (global seconds) out of the chunk that holds it, as an mp3 data URL."""
     chunk = next(c for c in chunks if c.offset <= start < c.offset + c.duration)
+    if end - start > CLIP_MAX:  # keep the middle
+        mid = (start + end) / 2
+        start, end = mid - CLIP_MAX / 2, mid + CLIP_MAX / 2
     p = subprocess.run(["ffmpeg", "-nostdin", "-v", "error", "-ss", f"{start - chunk.offset:.3f}",
-                        "-t", f"{end - start:.3f}", "-i", str(chunk.path), "-f", "mp3", "pipe:1"],
+                        "-t", f"{end - start - 0.1:.3f}", "-i", str(chunk.path), "-f", "mp3", "pipe:1"],
                        capture_output=True, check=True)
     return "data:audio/mpeg;base64," + base64.b64encode(p.stdout).decode()
 
