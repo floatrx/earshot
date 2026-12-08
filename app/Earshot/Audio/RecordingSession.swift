@@ -75,6 +75,9 @@ final class RecordingSession {
     func stop(model: AppModel) -> URL? {
         guard let active else { return nil }
         let hosts = writers.mapValues { HostTime.seconds($0.firstHostTime) }
+        for (name, w) in writers where w.gapSeconds > 0 {
+            NSLog("earshot: %@ track had IO stalls, padded %.1f s of silence", name, w.gapSeconds)
+        }
         cleanup()
         let offsets = Self.offsets(firstHostSeconds: hosts)
         try? model.meetings.update(active.dir) { m in
