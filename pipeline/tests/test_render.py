@@ -33,3 +33,9 @@ def test_render_writes_html_and_pdfs(meeting_dir):
 def test_page_has_screen_only_dark_mode():
     css = render.page("# x")
     assert "@media screen and (prefers-color-scheme: dark)" in css   # PDFs print with the light theme
+
+
+def test_screen_view_has_inner_padding_but_print_keeps_page_margins():
+    css = render.page("# x")
+    assert "@media screen {" in css and "padding: 22px 32px 40px" in css
+    assert "@page { size: A4; margin: 16mm 14mm; }" in css

@@ -23,6 +23,7 @@ blockquote { margin: 6pt 0; padding: 4pt 10pt; border-left: 3px solid #e0a800; b
 code { font-family: Menlo, monospace; font-size: 9pt; background: #f4f4f4; padding: 0 2pt; }
 p { margin: 4pt 0; } hr { border: 0; border-top: 1px solid #ddd; margin: 12pt 0; }
 body { margin: 0 auto; max-width: 820px; padding: 4pt 2pt; }
+@media screen { body { padding: 22px 32px 40px; } }
 @media screen and (prefers-color-scheme: dark) {
   body { background: #1e1e1e; color: #e6e6e6; }
   h2, hr { border-color: #3a3a3a; } th, td { border-color: #444; } th { background: #2a2a2a; }
