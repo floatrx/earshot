@@ -1,4 +1,5 @@
 import SwiftUI
+import UserNotifications
 
 @main
 struct EarshotApp: App {
@@ -36,6 +37,9 @@ final class AppModel {
     let runner: PipelineRunner
     var missingTools = DependencyCheck.missing()
     private(set) var interrupted: [MeetingRef] = []
+    private var callState = CallDetector.State()
+    private let prompt = RecordPromptPanel()
+    private var poller: Timer?
 
     /// Launch arguments: `-demo` (no auto-processing), `-openMain` (show the window at launch).
     /// `-meetingsRoot <path>` works through the UserDefaults argument domain.
@@ -50,12 +54,60 @@ final class AppModel {
         // A unit-test host or a demo launch must never process the user's meetings.
         if ProcessInfo.processInfo.environment["XCTestConfigurationFilePath"] == nil, !Self.launchFlags.demo {
             runner.resumeUnfinished()
+            startCallDetection()
         }
     }
 
     func startManualRecording(project: String) {
         Task { await recorder.start(project: project, appName: "Запис", bundleId: "", mode: .manual,
                                     target: .allExceptSelf, model: self) }
+    }
+
+    // MARK: call detection
+
+    private func startCallDetection() {
+        poller = Timer.scheduledTimer(withTimeInterval: 2, repeats: true) { [weak self] _ in
+            MainActor.assumeIsolated { self?.pollCalls() }
+        }
+    }
+
+    private func pollCalls() {
+        let (next, events) = CallDetector.evaluate(snapshot: AudioProcesses.all(), state: callState, now: Date(),
+                                                   ownPid: getpid())
+        callState = next
+        for event in events {
+            switch event {
+            case .callStarted(let base):
+                if !recorder.isRecording { prompt.show(base: base, model: self) }
+            case .callEnded(let base):
+                if prompt.base == base { prompt.close() }
+                if let active = recorder.active, active.bundleId == base {
+                    stopRecording()
+                    notify("Запис зупинено (дзвінок завершився)")
+                }
+            }
+        }
+    }
+
+    func dismissCall(_ base: String) { callState.dismiss(base) }
+
+    func startCallRecording(base: String, project: String) {
+        let targets = AudioProcesses.matching(prefix: base).filter { $0.pid != getpid() }
+        Task {
+            await recorder.start(project: project, appName: CallDetector.appName(for: base), bundleId: base,
+                                 mode: .call, target: targets.isEmpty ? .allExceptSelf : .processes(targets), model: self)
+        }
+    }
+
+    private func notify(_ text: String) {
+        let center = UNUserNotificationCenter.current()
+        center.requestAuthorization(options: [.alert, .sound]) { granted, _ in
+            guard granted else { return }
+            let content = UNMutableNotificationContent()
+            content.title = "earshot"
+            content.body = text
+            center.add(UNNotificationRequest(identifier: UUID().uuidString, content: content, trigger: nil))
+        }
     }
 
     func stopRecording() {
