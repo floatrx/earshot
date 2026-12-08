@@ -35,13 +35,24 @@ struct RecordToolbar: ToolbarContent {
                 .help("Куди покласти запис")
             }
             ToolbarItem(placement: .primaryAction) {
+                // A regular toolbar button (the same height as the project picker), red only in its icon.
                 Button { model.startManualRecording(project: project) } label: {
-                    Label("Записати", systemImage: "record.circle")
+                    Label {
+                        Text("Записати")
+                    } icon: {
+                        Image(systemName: "record.circle.fill").foregroundStyle(.red)
+                    }
                 }
                 .labelStyle(.titleAndIcon)
-                .buttonStyle(.borderedProminent).tint(.red)
                 .help("Записати мій мікрофон і звук системи")
             }
+        }
+        if #available(macOS 26.0, *) {
+            ToolbarSpacer(.fixed, placement: .primaryAction)
+        }
+        ToolbarItem(placement: .primaryAction) {
+            Button { model.showSettings?() } label: { Label("Налаштування", systemImage: "gearshape") }
+                .help("Налаштування")
         }
     }
 

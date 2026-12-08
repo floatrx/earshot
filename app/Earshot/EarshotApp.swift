@@ -23,7 +23,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         let model = AppModel.shared
         let window = MainWindowController(model: model)
         self.window = window
-        statusItem = StatusItemController(model: model, window: window, settings: SettingsWindowController(model: model))
+        let settings = SettingsWindowController(model: model)
+        model.showSettings = { settings.show() }
+        statusItem = StatusItemController(model: model, window: window, settings: settings)
         if AppModel.launchFlags.openMain { window.show() }
     }
 
@@ -38,6 +40,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 @MainActor @Observable
 final class AppModel {
     static let shared = AppModel()
+    /// Opens the Settings window; set by the app delegate, used by the toolbar.
+    var showSettings: (() -> Void)?
     let settings = AppSettings()
     let projects: ProjectStore
     let meetings: MeetingStore
