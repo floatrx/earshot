@@ -20,7 +20,7 @@ struct MainWindow: View {
                 }
             } else {
                 NavigationSplitView {
-                    list.safeAreaInset(edge: .top, spacing: 0) { ProjectSwitcher(project: $project, newProject: $newProject,
+                    list.safeAreaInset(edge: .top, spacing: 10) { ProjectSwitcher(project: $project, newProject: $newProject,
                                                                                  styling: $styling) }
                 } detail: {
                     detail
