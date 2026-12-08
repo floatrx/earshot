@@ -1,0 +1,38 @@
+{
+ "text": "",
+ "segments": [
+  {
+   "id": "seg_0",
+   "start": 0,
+   "end": 5,
+   "speaker": "A",
+   "text": "Привіт усім",
+   "type": "transcript.text.segment"
+  },
+  {
+   "id": "seg_1",
+   "start": 5.5,
+   "end": 12,
+   "speaker": "B",
+   "text": "Добрий день, почнемо",
+   "type": "transcript.text.segment"
+  },
+  {
+   "id": "seg_2",
+   "start": 12.5,
+   "end": 20,
+   "speaker": "A",
+   "text": "Так, давайте",
+   "type": "transcript.text.segment"
+  },
+  {
+   "id": "seg_3",
+   "start": 21,
+   "end": 26,
+   "speaker": "B",
+   "text": "Я скину макети",
+   "type": "transcript.text.segment"
+  }
+ ],
+ "usage": null
+}

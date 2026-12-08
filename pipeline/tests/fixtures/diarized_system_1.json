@@ -1,0 +1,30 @@
+{
+ "text": "",
+ "segments": [
+  {
+   "id": "seg_0",
+   "start": 0,
+   "end": 6,
+   "speaker": "S1",
+   "text": "Продовжуємо",
+   "type": "transcript.text.segment"
+  },
+  {
+   "id": "seg_1",
+   "start": 7,
+   "end": 15,
+   "speaker": "A",
+   "text": "Я новенький тут",
+   "type": "transcript.text.segment"
+  },
+  {
+   "id": "seg_2",
+   "start": 16,
+   "end": 20,
+   "speaker": "S2",
+   "text": "Добре",
+   "type": "transcript.text.segment"
+  }
+ ],
+ "usage": null
+}
