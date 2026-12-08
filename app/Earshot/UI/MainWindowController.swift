@@ -54,9 +54,15 @@ final class MainWindowController: NSObject, NSWindowDelegate {
         window.toolbarStyle = .unified
         window.isReleasedWhenClosed = false
         window.delegate = self
-        window.setContentSize(NSSize(width: 1100, height: 700))
-        window.setFrameAutosaveName("earshot.main")
-        if !window.setFrameUsingName("earshot.main") { window.center() }
+        if AppModel.launchFlags.demo {
+            // Screenshots: a fixed size, never the user's saved frame.
+            window.setContentSize(NSSize(width: 1280, height: 800))
+            window.center()
+        } else {
+            window.setContentSize(NSSize(width: 1100, height: 700))
+            window.setFrameAutosaveName("earshot.main")
+            if !window.setFrameUsingName("earshot.main") { window.center() }
+        }
         return window
     }
 }

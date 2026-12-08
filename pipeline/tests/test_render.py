@@ -75,3 +75,12 @@ def test_roster_avatar_overrides_hash(meeting_dir):
 
 def test_page_without_meeting_has_no_faces():
     assert 'class="face' not in render.page(SUMMARY)
+
+
+@pytest.mark.skipif(not Path(render.CHROME).exists(), reason="Google Chrome not installed")
+def test_render_accepts_a_relative_meeting_dir(meeting_dir, monkeypatch):
+    (meeting_dir / "summary.md").write_text("# Зустріч\n", encoding="utf-8")
+    (meeting_dir / "transcript-clean.md").write_text("# Транскрипт\n", encoding="utf-8")
+    monkeypatch.chdir(meeting_dir.parent)
+    render.render(Path(meeting_dir.name))
+    assert (meeting_dir / "summary.pdf").read_bytes()[:5] == b"%PDF-"

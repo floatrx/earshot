@@ -1,0 +1,39 @@
+{
+  "version": 1,
+  "people": [
+    {
+      "name": "Андрій",
+      "avatar": 6,
+      "role": "Розробник",
+      "aliases": [
+        "Andrew"
+      ]
+    },
+    {
+      "name": "Марта",
+      "avatar": 13,
+      "role": "PM",
+      "aliases": []
+    },
+    {
+      "name": "Ігор",
+      "avatar": 30,
+      "role": "Розробник",
+      "aliases": []
+    },
+    {
+      "name": "Олена",
+      "avatar": 45,
+      "role": "QA",
+      "aliases": []
+    },
+    {
+      "name": "Софія",
+      "avatar": 20,
+      "role": "Дизайнер",
+      "aliases": [
+        "Sofia"
+      ]
+    }
+  ]
+}

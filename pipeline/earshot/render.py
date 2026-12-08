@@ -103,7 +103,7 @@ def html_to_pdf(html: Path, pdf: Path) -> None:
 
 
 def render(d: Path) -> None:
-    d = Path(d)
+    d = Path(d).resolve()   # Chrome needs a file:// URI, which a relative path cannot give
     work = d / "work"
     work.mkdir(exist_ok=True)
     for stem in ("summary", "transcript-clean"):

@@ -2,6 +2,8 @@
 
 **Record a call on your Mac. Get a transcript with names and a summary with tasks.**
 
+![EarShot: a call's summary with participant faces and tasks](docs/screenshot-dark.png)
+
 EarShot is a free, open-source macOS menu-bar app. It records a call as two tracks, **your microphone** and **the
 call app's sound** (Zoom, Meet in a browser, Telegram, Slack, Teams, FaceTime…). After the call it:
 
@@ -92,6 +94,8 @@ pick it, the Codex CLI (`codex exec`, your ChatGPT subscription). Answers stream
 From the terminal: `echo "Які задачі на мені?" | uv run earshot-ask --meeting "<meeting dir>"` (or `--project`,
 `--provider codex`).
 
+![«Запитати»: questions about a call, answered with timestamps](docs/screenshot-chat.png)
+
 ## Costs
 
 | What | Price |
@@ -162,12 +166,16 @@ cd pipeline && uv run pytest -q
 cd app && xcodegen generate && xcodebuild -project Earshot.xcodeproj -scheme Earshot -destination platform=macOS test
 ```
 
-For a demo without touching your calls, launch the app on a copy of the meetings folder. It runs no processing
-and opens the window:
+`demo/Meetings` holds a made-up team (Acme Mobile, Design) with processed calls, faces and a chat. Open it
+without touching your own calls. `-demo` runs no processing; `-appearance light|dark` forces the look for
+screenshots:
 
 ```bash
-/Applications/earshot.app/Contents/MacOS/earshot -demo -openMain -meetingsRoot /path/to/copy -detailTab summary
+/Applications/earshot.app/Contents/MacOS/earshot -demo -openMain -meetingsRoot "$PWD/demo/Meetings" \
+  -detailTab summary -appearance dark
 ```
+
+The screenshots in `docs/` come from this demo, never from real calls.
 
 ## Credits
 

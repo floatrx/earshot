@@ -1,0 +1,19 @@
+{
+  "version": 1,
+  "project": "Acme Mobile",
+  "appName": "Zoom",
+  "bundleId": "us.zoom.xos",
+  "mode": "call",
+  "startedAt": "2026-12-04T11:00:12+02:00",
+  "endedAt": "2026-12-04T11:31:40+02:00",
+  "tracks": {
+    "mic": "mic.caf",
+    "system": "system.caf"
+  },
+  "trackStartOffsets": {
+    "mic": 0.0,
+    "system": 0.0
+  },
+  "ownerName": "Андрій",
+  "topic": "Реліз 2.4: платежі й Android 12"
+}

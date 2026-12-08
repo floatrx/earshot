@@ -1,0 +1,10 @@
+{
+  "version": 1,
+  "name": "Acme Mobile",
+  "icon": "iphone",
+  "color": "teal",
+  "people": [],
+  "lastBundleIds": [
+    "us.zoom.xos"
+  ]
+}

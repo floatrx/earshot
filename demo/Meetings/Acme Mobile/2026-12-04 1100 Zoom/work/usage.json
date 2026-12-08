@@ -1,0 +1,19 @@
+[
+  {
+    "at": "2026-12-04T11:33:00+02:00",
+    "kind": "transcribe",
+    "provider": "openai",
+    "model": "gpt-4o-transcribe-diarize",
+    "seconds": 3776,
+    "usd": 0.3776
+  },
+  {
+    "at": "2026-12-04T11:36:00+02:00",
+    "kind": "llm",
+    "provider": "claude-cli",
+    "model": "opus",
+    "input_tokens": 0,
+    "output_tokens": 0,
+    "usd": 0.0
+  }
+]
