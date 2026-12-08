@@ -145,7 +145,7 @@ struct MeetingRow: View {
                 }
             }
         }
-        .padding(.vertical, 3)
+        .padding(.vertical, 8).padding(.horizontal, 4)
         .draggable(ref.url)
         .contextMenu {
             Button("Перейменувати…") { renaming = true }
