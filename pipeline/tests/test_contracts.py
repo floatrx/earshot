@@ -51,3 +51,10 @@ def test_speakers_round_trip(meeting_dir):
     assert again.speakers[2].name == "Оля"
     assert again.speakers[1].samples[0].text == "я скину макети до п'ятниці"
     assert "п'ятниці" in (meeting_dir / "speakers.json").read_text(encoding="utf-8")  # no \\u escapes
+
+
+def test_speaker_with_little_talk_is_not_unknown(meeting_dir):
+    sp = load_speakers(meeting_dir)
+    blip = sp.by_id()["S2"]
+    blip.talkSeconds = 0.6                    # a 0.6 s diarization blip must not raise the ⚠️ badge
+    assert not blip.unknown and sp.unknown_count == 0

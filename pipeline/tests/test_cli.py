@@ -122,3 +122,19 @@ def test_second_run_on_same_meeting_exits_75_without_running_steps(meeting_dir, 
         assert cli.main([str(meeting_dir)]) == 75
     assert recorder.calls == []
     assert cli.main([str(meeting_dir)]) == 0          # lock released
+
+
+def test_import_takes_duration_from_audio(tmp_path, monkeypatch):
+    import os
+    monkeypatch.setenv("EARSHOT_MEETINGS_ROOT", str(tmp_path / "Meetings"))
+    monkeypatch.setattr(cli, "process", lambda d, from_step=None: 0)
+    src = tmp_path / "call.m4a"
+    subprocess.run(["ffmpeg", "-nostdin", "-v", "error", "-f", "lavfi", "-i", "sine", "-t", "90", str(src)], check=True)
+    os.utime(src, (1_700_000_000, 1_700_000_000))          # file written when the call ended
+    assert cli.main(["--import", str(src)]) == 0
+    d = next((tmp_path / "Meetings/Inbox").iterdir())
+    m = json.loads((d / "meeting.json").read_text())
+    from datetime import datetime
+    start, end = datetime.fromisoformat(m["startedAt"]), datetime.fromisoformat(m["endedAt"])
+    assert abs((end - start).total_seconds() - 90) < 2
+    assert abs(end.timestamp() - 1_700_000_000) < 2

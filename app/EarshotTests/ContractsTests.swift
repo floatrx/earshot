@@ -91,4 +91,12 @@ final class ContractsTests: XCTestCase {
         kc.delete(account)
         XCTAssertNil(kc.read(account))
     }
+
+    func testSpeakerWithLittleTalkIsNotUnknown() {
+        var s = Speaker(id: "S9", source: "system", name: nil, role: nil, confidence: 0.1, confirmed: false,
+                        talkSeconds: 0.6)
+        XCTAssertFalse(s.isUnknown)       // a diarization blip, not a participant (same rule as the pipeline)
+        s.talkSeconds = 30
+        XCTAssertTrue(s.isUnknown)
+    }
 }

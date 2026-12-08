@@ -10,6 +10,7 @@ from .status import write_json_atomic
 
 VERSION = 1
 UNKNOWN_CONFIDENCE = 0.7
+MIN_TALK_SECONDS = 3.0  # shorter is a diarization blip, not a participant to name
 
 
 class ContractError(ValueError):
@@ -89,7 +90,8 @@ class Speaker:
 
     @property
     def unknown(self) -> bool:
-        return not self.confirmed and self.confidence < UNKNOWN_CONFIDENCE
+        return (not self.confirmed and self.confidence < UNKNOWN_CONFIDENCE
+                and self.talkSeconds >= MIN_TALK_SECONDS)
 
 
 @dataclass

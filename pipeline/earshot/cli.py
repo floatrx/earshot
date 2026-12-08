@@ -13,7 +13,7 @@ import pwd
 import shutil
 import sys
 from dataclasses import replace
-from datetime import datetime
+from datetime import datetime, timedelta
 from pathlib import Path
 
 from . import audio, render, secrets, steps_text, telegram, transcribe
@@ -196,14 +196,16 @@ def import_audio(src: Path, project: str | None) -> Path:
     pdir.mkdir(parents=True, exist_ok=True)
     if project != "Inbox" and not (pdir / "project.json").exists():
         write_json_atomic(pdir / "project.json", {"version": 1, "name": project, "people": [], "lastBundleIds": []})
-    started = datetime.fromtimestamp(src.stat().st_mtime).astimezone()
+    # The file was last written when the call ended; its audio length gives the start.
+    ended = datetime.fromtimestamp(src.stat().st_mtime).astimezone()
+    started = ended - timedelta(seconds=audio.duration(src))
     d = unique_dir(pdir, f"{started:%Y-%m-%d %H%M} Імпорт")
     d.mkdir()
     name = f"system{src.suffix.lower()}"
     shutil.copy2(src, d / name)
     write_json_atomic(d / "meeting.json", {
         "version": 1, "project": project, "appName": "Імпорт", "bundleId": "", "mode": "import",
-        "startedAt": started.isoformat(timespec="seconds"), "endedAt": now_iso(),
+        "startedAt": started.isoformat(timespec="seconds"), "endedAt": ended.isoformat(timespec="seconds"),
         "tracks": {"system": name}, "trackStartOffsets": {"system": 0.0}, "ownerName": owner_name()})
     return d
 

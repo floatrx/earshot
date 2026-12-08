@@ -80,6 +80,8 @@ struct Sample: Codable, Hashable {
 
 struct Speaker: Codable, Hashable, Identifiable {
     static let unknownConfidence = 0.7
+    /// Shorter is a diarization blip, not a participant to name (same rule as the pipeline).
+    static let minTalkSeconds = 3.0
     var id: String
     var source: String
     var name: String?
@@ -89,7 +91,7 @@ struct Speaker: Codable, Hashable, Identifiable {
     var talkSeconds: Double
     var samples: [Sample] = []
 
-    var isUnknown: Bool { !confirmed && confidence < Self.unknownConfidence }
+    var isUnknown: Bool { !confirmed && confidence < Self.unknownConfidence && talkSeconds >= Self.minTalkSeconds }
 
     /// Writes `null` for missing name/role: the pipeline's strict loader requires every key.
     func encode(to encoder: Encoder) throws {
