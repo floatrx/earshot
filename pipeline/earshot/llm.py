@@ -5,7 +5,7 @@ import json
 import os
 from pathlib import Path
 
-from . import claude, secrets
+from . import claude, secrets, usage
 from .errors import LLMError
 
 PROVIDERS = ("claude-cli", "anthropic", "openai")
@@ -56,7 +56,10 @@ def _parse(text: str, schema: dict | None) -> str | dict:
 
 
 def _claude_cli(prompt: str, cwd: Path, schema: dict | None, tier: str) -> str | dict:
-    return claude.run(prompt, cwd, schema=schema, model=CLAUDE_CLI_MODELS[tier])
+    # The subscription pays: recorded with usd 0, the tokens are not reported by `claude -p` reliably.
+    result = claude.run(prompt, cwd, schema=schema, model=CLAUDE_CLI_MODELS[tier])
+    usage.llm(cwd, "claude-cli", CLAUDE_CLI_MODELS[tier] or "default", 0, 0, usd=0.0)
+    return result
 
 
 def _anthropic(prompt: str, cwd: Path, schema: dict | None, tier: str) -> str | dict:
@@ -80,6 +83,9 @@ def _anthropic(prompt: str, cwd: Path, schema: dict | None, tier: str) -> str | 
         raise LLMError(f"Anthropic API: {type(e).__name__}", retryable=True) from e
     except anthropic.APIStatusError as e:
         raise LLMError(f"Anthropic API {e.status_code}: {e.message}", retryable=e.status_code >= 500) from e
+    u = getattr(msg, "usage", None)
+    usage.llm(cwd, "anthropic", ANTHROPIC_MODELS[tier], getattr(u, "input_tokens", 0) or 0,
+              getattr(u, "output_tokens", 0) or 0)
     if msg.stop_reason == "refusal":
         raise LLMError("Anthropic API refused the request", retryable=False)
     if msg.stop_reason == "max_tokens":
@@ -102,4 +108,6 @@ def _openai(prompt: str, cwd: Path, schema: dict | None, tier: str) -> str | dic
         raise LLMError(f"OpenAI API: {type(e).__name__}", retryable=True) from e
     except openai.APIStatusError as e:
         raise LLMError(f"OpenAI API {e.status_code}", retryable=e.status_code >= 500) from e
+    u = getattr(r, "usage", None)
+    usage.llm(cwd, "openai", kw["model"], getattr(u, "prompt_tokens", 0) or 0, getattr(u, "completion_tokens", 0) or 0)
     return _parse(r.choices[0].message.content or "", schema)

@@ -7,6 +7,7 @@ import subprocess
 from dataclasses import asdict, dataclass
 from pathlib import Path
 
+from . import usage
 from .audio import Chunk, is_empty
 
 MODEL = "gpt-4o-transcribe-diarize"
@@ -106,6 +107,7 @@ def transcribe_track(track: str, chunks: list[Chunk], work: Path, client, on_chu
             else:
                 refs = pick_refs(out) if track == "system" else []
                 resp = _call(client, chunk, refs, chunks)
+                usage.transcription(work, MODEL, chunk.duration)
             tmp = cache.with_suffix(".tmp")
             tmp.write_text(json.dumps(resp, ensure_ascii=False, indent=1), encoding="utf-8")
             tmp.replace(cache)

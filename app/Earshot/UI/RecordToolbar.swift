@@ -38,10 +38,11 @@ struct RecordToolbar: ToolbarContent {
                 // A regular toolbar button (the same height as the project picker), red only in its icon.
                 Button { model.startManualRecording(project: project) } label: {
                     Label {
-                        Text("Записати")
+                        Text("Записати").padding(.trailing, 6)   // the capsule hugs the text otherwise
                     } icon: {
                         Image(systemName: "record.circle.fill").foregroundStyle(.red)
                     }
+                    .padding(.leading, 2)
                 }
                 .labelStyle(.titleAndIcon)
                 .help("Записати мій мікрофон і звук системи")

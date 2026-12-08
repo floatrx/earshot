@@ -8,6 +8,12 @@ struct MeetingDetailView: View {
     @State private var renaming = false
     @State private var copied = false
 
+    /// What this call cost (transcription + paid LLM), nil before anything was paid.
+    private var cost: Double? {
+        let s = UsageSummary.of(UsageSummary.entries(in: ref.url))
+        return s.totalUSD > 0 ? s.totalUSD : nil
+    }
+
     enum Tab: String, CaseIterable { case summary = "summary", transcript, speakers
         var title: String { [.summary: "Вижимка", .transcript: "Транскрипт", .speakers: "Учасники"][self]! }
     }
@@ -39,8 +45,8 @@ struct MeetingDetailView: View {
         HStack(alignment: .firstTextBaseline) {
             VStack(alignment: .leading, spacing: 2) {
                 Text(ref.subtitle ?? ref.title).font(.title3.weight(.semibold)).textSelection(.enabled)
-                Text([ref.meeting?.project, ref.subtitle == nil ? ref.meeting?.appName : ref.title]
-                    .compactMap { $0 }.joined(separator: " · "))
+                Text(([ref.meeting?.project, ref.subtitle == nil ? ref.meeting?.appName : ref.title]
+                    + [cost.map { "≈ " + Money.usd($0) }]).compactMap { $0 }.joined(separator: " · "))
                     .font(.caption).foregroundStyle(.secondary)
                 if let note = ref.meeting?.description?.nonEmpty {
                     Text(note).font(.callout).foregroundStyle(.secondary).padding(.top, 4).textSelection(.enabled)

@@ -77,6 +77,14 @@ private struct GeneralTab: View {
 
 private struct KeysTab: View {
     @Environment(AppModel.self) private var model
+    @State private var usage = UsageSummary()
+
+    private var llmLine: String {
+        var parts: [String] = []
+        if usage.llmTokens > 0 || usage.llmUSD > 0 { parts.append("\(usage.llmTokens / 1000)k токенів · \(Money.usd(usage.llmUSD))") }
+        if usage.subscriptionCalls > 0 { parts.append("\(usage.subscriptionCalls) викл. на підписці Claude") }
+        return parts.isEmpty ? "—" : parts.joined(separator: " · ")
+    }
 
     var body: some View {
         Form {
@@ -85,8 +93,23 @@ private struct KeysTab: View {
                    hint: "Потрібен, лише якщо вижимку робить Anthropic API.")
             Text("Ключі зберігаються в Keychain і передаються пайплайну через змінні оточення.")
                 .font(.caption).foregroundStyle(.secondary)
+            Section("Витрати цього місяця (оцінка earshot)") {
+                LabeledContent("Розшифровка") {
+                    Text("\(Int(usage.transcribeMinutes.rounded())) хв · \(Money.usd(usage.transcribeUSD))").monospacedDigit()
+                }
+                LabeledContent("Вижимки (LLM)") {
+                    Text(llmLine).monospacedDigit()
+                }
+                LabeledContent("Разом") { Text(Money.usd(usage.totalUSD)).bold().monospacedDigit() }
+                Link("Залишок кредитів і точні цифри — дашборд OpenAI ↗",
+                     destination: URL(string: "https://platform.openai.com/usage")!)
+                    .font(.caption)
+                Text("Рахує лише виклики з цього Mac. Залишку кредитів OpenAI не віддає через API.")
+                    .font(.caption).foregroundStyle(.secondary)
+            }
         }
         .formStyle(.grouped)
+        .task { usage = UsageSummary.month(root: model.settings.meetingsRoot) }
     }
 }
 
