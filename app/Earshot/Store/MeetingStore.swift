@@ -61,6 +61,29 @@ final class MeetingStore {
         return url
     }
 
+    struct MoveError: Error, LocalizedError {
+        let errorDescription: String?
+    }
+
+    /// Moves a call folder into another project and rewrites `meeting.json.project`. A name clash gets
+    /// a « (2)» suffix. The caller must not move a call that is being recorded or processed.
+    @discardableResult
+    func move(_ url: URL, toProject project: String) throws -> URL {
+        let fm = FileManager.default
+        let target = root.appendingPathComponent(project)
+        guard url.deletingLastPathComponent().standardizedFileURL != target.standardizedFileURL else { return url }
+        try fm.createDirectory(at: target, withIntermediateDirectories: true)
+        var dest = target.appendingPathComponent(url.lastPathComponent)
+        var n = 2
+        while fm.fileExists(atPath: dest.path) {
+            dest = target.appendingPathComponent("\(url.lastPathComponent) (\(n))")
+            n += 1
+        }
+        try fm.moveItem(at: url, to: dest)
+        try update(dest) { $0.project = project }
+        return dest
+    }
+
     /// Saves the user's title and note; blank text clears the field (the topic shows again).
     func rename(_ url: URL, title: String, description: String) throws {
         try update(url) { m in

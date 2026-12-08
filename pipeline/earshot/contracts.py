@@ -54,6 +54,8 @@ class Project:
     name: str
     people: list[Person] = field(default_factory=list)
     lastBundleIds: list[str] = field(default_factory=list)
+    icon: str | None = None    # an SF Symbol name, app-only
+    color: str | None = None   # a palette key, app-only
 
 
 @dataclass
@@ -117,7 +119,7 @@ class Speakers:
 def load_project(path: Path) -> Project:
     data, p = _read(path, "project.json")
     people = [_build(Person, x, f"{p.name}.people", {"role", "note"}) for x in data.get("people", [])]
-    return _build(Project, {**data, "people": people}, p.name, {"people", "lastBundleIds"})
+    return _build(Project, {**data, "people": people}, p.name, {"people", "lastBundleIds", "icon", "color"})
 
 
 def load_meeting(path: Path) -> Meeting:

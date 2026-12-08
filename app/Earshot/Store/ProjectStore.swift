@@ -62,6 +62,13 @@ final class ProjectStore {
         }
     }
 
+    func setLook(icon: String?, color: String?, for projectName: String) throws {
+        try update(projectName) { file in
+            file.icon = icon
+            file.color = color
+        }
+    }
+
     func rememberBundleId(_ bundleId: String, for projectName: String) throws {
         guard !bundleId.isEmpty else { return }
         try update(projectName) { file in

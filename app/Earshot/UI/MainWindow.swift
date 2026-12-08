@@ -6,6 +6,7 @@ struct MainWindow: View {
     @State private var meeting: URL?
     @State private var meetings: [MeetingRef] = []
     @State private var newProject = false
+    @State private var styling: String?
 
     var body: some View {
         NavigationSplitView {
@@ -21,7 +22,7 @@ struct MainWindow: View {
             }
         }
         .frame(minWidth: 960, minHeight: 600)
-        .task(id: project) { await poll() }
+        .task(id: project) { [project] in await poll(project) }
         .onAppear {
             model.projects.reload()
             if project == nil { project = model.projects.projects.first?.name ?? ProjectStore.inbox }
@@ -33,19 +34,38 @@ struct MainWindow: View {
         List(selection: $project) {
             Section("Проєкти") {
                 ForEach(model.projects.projects.filter { !$0.isInbox }) { p in
-                    Label(p.name, systemImage: "folder").badge(p.meetingCount).tag(p.name)
+                    ProjectRow(name: p.name, icon: p.file?.icon ?? "folder", color: ProjectLook.color(p.file?.color),
+                               count: p.meetingCount, onDrop: { drop($0, on: p.name) })
+                        .tag(p.name)
+                        .contextMenu { Button("Іконка й колір…") { styling = p.name } }
                 }
             }
             Section {
                 let inbox = model.projects.project(named: ProjectStore.inbox)
-                Label(ProjectStore.inbox, systemImage: "tray").badge(inbox?.meetingCount ?? 0).tag(ProjectStore.inbox)
+                ProjectRow(name: ProjectStore.inbox, icon: "tray", color: nil, count: inbox?.meetingCount ?? 0,
+                           onDrop: { drop($0, on: ProjectStore.inbox) })
+                    .tag(ProjectStore.inbox)
             }
         }
+        .sheet(item: $styling) { name in ProjectLookSheet(project: name) }
+        .alert("Не перемістилось", isPresented: Binding(get: { model.moveError != nil },
+                                                        set: { if !$0 { model.moveError = nil } })) {
+            Button("OK") { model.moveError = nil }
+        } message: { Text(model.moveError ?? "") }
         .safeAreaInset(edge: .bottom) {
             Button { newProject = true } label: { Label("Новий проєкт", systemImage: "plus") }
                 .buttonStyle(.borderless).padding(10).frame(maxWidth: .infinity, alignment: .leading)
         }
         .navigationSplitViewColumnWidth(min: 180, ideal: 210)
+    }
+
+    /// Drops dragged calls on a project; the list then refreshes from disk.
+    private func drop(_ urls: [URL], on project: String) -> Bool {
+        let moved = urls.compactMap { model.moveMeeting($0, to: project) }
+        if !moved.isEmpty {
+            meetings = self.project.map { model.meetings.meetings(in: $0) } ?? []
+        }
+        return !moved.isEmpty
     }
 
     @ViewBuilder private var list: some View {
@@ -64,7 +84,8 @@ struct MainWindow: View {
     }
 
     /// Meetings of the selected project, refreshed every 2 s (status chips follow status.json).
-    private func poll() async {
+    /// `project` comes in as a value: reading the @State from the task lagged one selection behind.
+    private func poll(_ project: String?) async {
         while !Task.isCancelled {
             if let project {
                 let fresh = model.meetings.meetings(in: project)
@@ -90,8 +111,14 @@ struct MeetingRow: View {
             if chip != .done { ChipView(chip: chip) }
         }
         .padding(.vertical, 3)
+        .draggable(ref.url)
         .contextMenu {
             Button("Перейменувати…") { renaming = true }
+            Menu("Перемістити в") {
+                ForEach(model.projects.projects.filter { $0.name != ref.meeting?.project }) { p in
+                    Button(p.name) { model.moveMeeting(ref.url, to: p.name) }
+                }
+            }
         }
         .sheet(isPresented: $renaming) { RenameMeetingSheet(ref: ref) }
     }
@@ -186,6 +213,98 @@ struct NewProjectSheet: View {
             dismiss()
         } catch {
             self.error = "Не вдалося створити папку проєкту."
+        }
+    }
+}
+
+extension String: @retroactive Identifiable { public var id: String { self } }
+
+/// A sidebar project that also accepts dragged calls.
+struct ProjectRow: View {
+    let name: String
+    let icon: String
+    let color: Color?
+    let count: Int
+    let onDrop: ([URL]) -> Bool
+    @State private var targeted = false
+
+    var body: some View {
+        Label {
+            Text(name)
+        } icon: {
+            Image(systemName: icon).foregroundStyle(color ?? .accentColor)
+        }
+        .badge(count)
+        .padding(.vertical, 1)
+        .background(targeted ? Color.accentColor.opacity(0.25) : .clear, in: RoundedRectangle(cornerRadius: 5))
+        .dropDestination(for: URL.self) { urls, _ in onDrop(urls) } isTargeted: { targeted = $0 }
+    }
+}
+
+/// The icons and colours a project can pick; stored by name in `project.json`.
+enum ProjectLook {
+    static let icons = [
+        "folder", "briefcase", "building.2", "person.2", "person.3", "bubble.left.and.bubble.right",
+        "phone", "video", "headphones", "waveform", "chart.bar", "chart.line.uptrend.xyaxis",
+        "brain", "lightbulb", "hammer", "wrench.and.screwdriver", "terminal", "chevron.left.forwardslash.chevron.right",
+        "cross.case", "heart", "graduationcap", "book", "cart", "creditcard",
+        "doc.text", "paintpalette", "camera", "airplane", "house", "star", "globe", "shield",
+    ]
+    static let colors: [(key: String, color: Color)] = [
+        ("blue", .blue), ("teal", .teal), ("green", .green), ("yellow", .yellow),
+        ("orange", .orange), ("red", .red), ("pink", .pink), ("purple", .purple), ("gray", .gray),
+    ]
+
+    static func color(_ key: String?) -> Color? { colors.first { $0.key == key }?.color }
+}
+
+struct ProjectLookSheet: View {
+    @Environment(AppModel.self) private var model
+    @Environment(\.dismiss) private var dismiss
+    let project: String
+    @State private var icon = "folder"
+    @State private var color: String?
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            Text("Іконка проєкту «\(project)»").font(.headline)
+            LazyVGrid(columns: Array(repeating: GridItem(.fixed(36), spacing: 6), count: 8), spacing: 6) {
+                ForEach(ProjectLook.icons, id: \.self) { name in
+                    Button { icon = name } label: {
+                        Image(systemName: name).font(.system(size: 16))
+                            .foregroundStyle(ProjectLook.color(color) ?? .accentColor)
+                            .frame(width: 36, height: 32)
+                            .background(icon == name ? Color.accentColor.opacity(0.2) : .clear,
+                                        in: RoundedRectangle(cornerRadius: 6))
+                    }
+                    .buttonStyle(.plain).help(name)
+                }
+            }
+            HStack(spacing: 8) {
+                ForEach(ProjectLook.colors, id: \.key) { c in
+                    Button { color = c.key } label: {
+                        Circle().fill(c.color).frame(width: 20, height: 20)
+                            .overlay(Circle().stroke(.primary, lineWidth: color == c.key ? 2 : 0).padding(-3))
+                    }
+                    .buttonStyle(.plain).help(c.key)
+                }
+            }
+            HStack {
+                Button("Скинути") { icon = "folder"; color = nil }
+                Spacer()
+                Button("Скасувати") { dismiss() }
+                Button("Зберегти") {
+                    try? model.projects.setLook(icon: icon == "folder" ? nil : icon, color: color, for: project)
+                    dismiss()
+                }
+                .keyboardShortcut(.defaultAction)
+            }
+        }
+        .padding(20).frame(width: 360)
+        .onAppear {
+            let file = model.projects.project(named: project)?.file
+            icon = file?.icon ?? "folder"
+            color = file?.color
         }
     }
 }

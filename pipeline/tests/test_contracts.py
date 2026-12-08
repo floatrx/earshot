@@ -58,3 +58,10 @@ def test_speaker_with_little_talk_is_not_unknown(meeting_dir):
     blip = sp.by_id()["S2"]
     blip.talkSeconds = 0.6                    # a 0.6 s diarization blip must not raise the ⚠️ badge
     assert not blip.unknown and sp.unknown_count == 0
+
+
+def test_project_accepts_the_app_only_look_keys(tmp_path):
+    from earshot.contracts import load_project
+    p = tmp_path / "project.json"
+    p.write_text('{"version": 1, "name": "Acme", "icon": "brain", "color": "teal"}', encoding="utf-8")
+    assert load_project(p).icon == "brain"

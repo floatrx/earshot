@@ -55,6 +55,10 @@ struct ProjectFile: VersionedContract, Hashable {
     var name: String
     var people: [Person] = []
     var lastBundleIds: [String] = []
+    /// An SF Symbol name for the sidebar; nil → a folder.
+    var icon: String?
+    /// A key of `ProjectLook.colors`; nil → the accent colour.
+    var color: String?
 }
 
 enum MeetingMode: String, Codable, Hashable { case call, manual, `import` }

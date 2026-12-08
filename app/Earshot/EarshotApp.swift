@@ -118,6 +118,28 @@ final class AppModel {
         projects.reload()
     }
 
+    /// Moves a call to another project. Returns the new folder, or nil (with `moveError` set) when the
+    /// call is being recorded, processed or waits in the queue: the pipeline holds its path.
+    @discardableResult
+    func moveMeeting(_ url: URL, to project: String) -> URL? {
+        moveError = nil
+        let busy = recorder.active?.dir == url || runner.current == url || runner.queue.contains { $0.dir == url }
+        if busy {
+            moveError = "Запис ще пишеться або обробляється — перемісти його, коли обробка завершиться."
+            return nil
+        }
+        do {
+            let dest = try meetings.move(url, toProject: project)
+            projects.reload()
+            return dest
+        } catch {
+            moveError = "Не вдалося перемістити: \(error.localizedDescription)"
+            return nil
+        }
+    }
+
+    var moveError: String?
+
     func refreshInterrupted() {
         interrupted = projects.projects.flatMap { meetings.meetings(in: $0.name) }.filter(\.isInterrupted)
     }
