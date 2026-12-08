@@ -1,0 +1,3 @@
+{ "version": 1, "name": "Acme",
+  "people": [ { "name": "Тарас", "role": "PM", "note": "" } ],
+  "lastBundleIds": ["us.zoom.xos"] }

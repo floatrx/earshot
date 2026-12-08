@@ -1,0 +1,8 @@
+{ "version": 1, "speakers": [
+  { "id": "ME", "source": "mic", "name": "Андрій", "role": null, "confidence": 1.0, "confirmed": true,
+    "talkSeconds": 812.4, "samples": [] },
+  { "id": "S1", "source": "system", "name": "Тарас", "role": "PM", "confidence": 0.82, "confirmed": false,
+    "talkSeconds": 1290.0,
+    "samples": [ { "start": 724.1, "end": 731.0, "text": "я скину макети до п'ятниці" } ] },
+  { "id": "S2", "source": "system", "name": null, "role": null, "confidence": 0.3, "confirmed": false,
+    "talkSeconds": 140.5, "samples": [] } ] }

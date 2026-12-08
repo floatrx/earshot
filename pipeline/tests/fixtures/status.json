@@ -1,0 +1,6 @@
+{ "version": 1, "steps": {
+    "encode":     { "state": "done", "at": "2026-12-08T15:32:00+01:00" },
+    "transcribe": { "state": "failed", "error": "ConnectionError: reset", "retryable": true, "at": "2026-12-08T15:40:00+01:00" },
+    "merge": { "state": "pending" }, "clean": { "state": "pending" }, "summary": { "state": "pending" },
+    "render": { "state": "pending" }, "telegram": { "state": "pending" } },
+  "unknownSpeakers": 0, "telegramSentVersion": 0 }
