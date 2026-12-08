@@ -46,6 +46,7 @@ class Person:
     name: str
     role: str | None = None
     note: str = ""
+    avatar: int | None = None   # a face index chosen in the app; wins over the name hash
 
 
 @dataclass
@@ -118,7 +119,7 @@ class Speakers:
 
 def load_project(path: Path) -> Project:
     data, p = _read(path, "project.json")
-    people = [_build(Person, x, f"{p.name}.people", {"role", "note"}) for x in data.get("people", [])]
+    people = [_build(Person, x, f"{p.name}.people", {"role", "note", "avatar"}) for x in data.get("people", [])]
     return _build(Project, {**data, "people": people}, p.name, {"people", "lastBundleIds", "icon", "color"})
 
 
