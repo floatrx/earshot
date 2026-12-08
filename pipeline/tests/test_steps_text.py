@@ -205,3 +205,13 @@ def test_summary_prompt_asks_for_tasks_after_tldr(meeting, fake_llm):
     assert "Готово, коли" in rules and "Задач не обговорювали." in rules
     example = prompt[prompt.index("Example (style only)"):]
     assert example.index("## TL;DR") < example.index("## Задачі") < example.index("## Обговорені теми")
+
+
+def test_summary_prompt_asks_for_detail_and_unassigned_tasks(meeting, fake_llm):
+    (meeting / "transcript-clean.md").write_text("# Транскрипт\n")
+    fake_llm.reply = "# Зустріч\n"
+    steps_text.summary(meeting)
+    rules = fake_llm.calls[0]["prompt"].split("Example (style only)")[0]
+    assert "nobody took" in rules and "не призначено · обговорили, ніхто не взяв" in rules
+    assert "a minimum, not a target" in rules and "(03:35–06:10)" in rules
+    assert "density" not in rules

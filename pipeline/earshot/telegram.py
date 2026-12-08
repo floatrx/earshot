@@ -23,7 +23,7 @@ def caption(d: Path, rerun: bool) -> str:
     if n:
         lines.append(f"⚠️ Учасники не розпізнані: {n}")
     if rerun:
-        lines.insert(0, "🔄 Оновлено: учасників названо")
+        lines.insert(0, "🔄 Оновлена версія")
     return "\n".join(lines)
 
 

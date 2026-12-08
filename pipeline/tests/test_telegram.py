@@ -35,7 +35,7 @@ def test_caption_without_unknown_has_one_line(ready):
 
 
 def test_caption_rerun_prefix(ready):
-    assert telegram.caption(ready, rerun=True).startswith("🔄 Оновлено: учасників названо\n📝 Acme")
+    assert telegram.caption(ready, rerun=True).startswith("🔄 Оновлена версія\n📝 Acme")
 
 
 def test_send_posts_two_documents_and_bumps_version(ready, monkeypatch):
