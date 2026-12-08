@@ -93,7 +93,8 @@ extension MeetingRef {
         guard let st = status else { return .queued }
         if let f = st.failed { return .failed(f.step) }
         if let step = st.firstPending {
-            return st.steps[step]?.state == .running ? .processing(step) : .queued
+            guard let s = st.steps[step], s.state == .running else { return .queued }
+            return .processing(StepNames.label(step, progress: s.progress))
         }
         return st.unknownSpeakers > 0 ? .unknownSpeakers(st.unknownSpeakers) : .done
     }
@@ -145,6 +146,9 @@ extension MeetingStore {
             count[key, default: 0] += 1
             if var existing = best[key] {
                 if existing.role == nil || rosterRole, let role = p.role { existing.role = role }
+                // Meeting order is not stable within a minute, so pick the spelling deterministically:
+                // a capitalised name beats a lowercase slip of the same person.
+                if existing.name.first?.isLowercase == true, p.name.first?.isUppercase == true { existing.name = p.name }
                 best[key] = existing
             } else {
                 best[key] = p
