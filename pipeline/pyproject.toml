@@ -3,7 +3,11 @@ name = "earshot"
 version = "0.1.0"
 description = "earshot pipeline: recording → transcript → speakers → summary → PDFs"
 requires-python = ">=3.12"
-dependencies = ["openai>=1.60", "markdown-it-py>=3.0"]
+dependencies = [
+    "openai>=1.60",
+    "markdown-it-py>=3.0",
+    "anthropic>=2.18.0",
+]
 
 [project.scripts]
 earshot-process = "earshot.cli:main"

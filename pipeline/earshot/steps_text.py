@@ -1,0 +1,157 @@
+"""Text steps: name speakers, clean the transcript, write the summary."""
+from __future__ import annotations
+
+import os
+from datetime import datetime
+from pathlib import Path
+
+from . import llm
+from .contracts import Speakers, load_meeting, load_project, load_speakers, save_speakers
+from .merge import render_lines, speakers_of, turns_of, write_raw
+from .transcribe import load_segments, save_segments
+
+PROMPTS = Path(__file__).parent / "prompts"
+ROLES = ["Розробник", "TL", "PM", "Дизайнер", "QA", "Аналітик", "Клієнт", "Інше"]
+SLICE = 1200.0
+NAME_SCHEMA = {
+    "type": "object",
+    "properties": {"speakers": {"type": "array", "items": {
+        "type": "object",
+        "properties": {
+            "id": {"type": "string"},
+            "name": {"type": ["string", "null"]},
+            "role": {"type": ["string", "null"], "enum": [*ROLES, None]},
+            "confidence": {"type": "number"},
+            "mergeInto": {"type": ["string", "null"]},
+        },
+        "required": ["id", "name", "role", "confidence", "mergeInto"],
+        "additionalProperties": False,
+    }}},
+    "required": ["speakers"],
+    "additionalProperties": False,
+}
+
+
+def _prompt(name: str, **values: str) -> str:
+    return (PROMPTS / f"{name}.md").read_text(encoding="utf-8").format(**values)
+
+
+def _write(path: Path, text: str) -> None:
+    tmp = path.with_suffix(path.suffix + ".tmp")
+    tmp.write_text(text, encoding="utf-8")
+    os.replace(tmp, path)
+
+
+def _segments_path(d: Path) -> Path:
+    return d / "work" / "segments.json"
+
+
+def _roster(d: Path) -> str:
+    path = d.parent / "project.json"
+    if not path.exists():
+        return "(empty)"
+    people = load_project(path).people
+    return "\n".join(f"- {p.name} ({p.role})" if p.role else f"- {p.name}" for p in people) or "(empty)"
+
+
+def label(sid: str, speakers: Speakers) -> str:
+    sp = speakers.by_id().get(sid)
+    if sid == "ME":
+        return sp.name if sp and sp.name else "Я"
+    if sp and sp.name and not sp.unknown:
+        return sp.name
+    n = sid[1:]
+    return f"Спікер {chr(ord('A') + int(n) - 1)}" if n.isdigit() and 1 <= int(n) <= 26 else f"Спікер {sid}"
+
+
+def write_raw_from_segments(d: Path) -> None:
+    write_raw(d, turns_of(load_segments(_segments_path(d))))
+
+
+def name(d: Path) -> None:
+    """Guess names/roles of unconfirmed speakers; apply `mergeInto`. Confirmed speakers are never touched."""
+    d = Path(d)
+    meeting = load_meeting(d)
+    old = load_speakers(d)
+    targets = [s.id for s in old.speakers if s.id != "ME" and not s.confirmed]
+    if not targets:
+        return
+    prompt = _prompt("name", owner=meeting.ownerName, roster=_roster(d), roles=", ".join(ROLES),
+                     ids=", ".join(targets), transcript=(d / "transcript-raw.md").read_text(encoding="utf-8"))
+    result = llm.run(prompt, d / "work", schema=NAME_SCHEMA, tier="smart")
+    answers = {a["id"]: a for a in result.get("speakers", []) if a.get("id") in targets}
+
+    old_by = old.by_id()
+    segs = load_segments(_segments_path(d))
+    for sid, a in answers.items():
+        into = a.get("mergeInto")
+        if into and into != sid and into in old_by:
+            for s in segs:
+                if s.speaker == sid:
+                    s.speaker = into
+    save_segments(_segments_path(d), segs)
+
+    fresh = speakers_of(segs, meeting.ownerName)
+    for sp in fresh.speakers:
+        prev = old_by.get(sp.id)
+        if prev:
+            sp.name, sp.role, sp.confidence, sp.confirmed = prev.name, prev.role, prev.confidence, prev.confirmed
+        a = answers.get(sp.id)
+        if a and not sp.confirmed:
+            sp.name = a.get("name") or None
+            sp.role = a.get("role") if a.get("role") in ROLES else None
+            sp.confidence = max(0.0, min(1.0, float(a.get("confidence") or 0.0)))
+    save_speakers(d, fresh)
+    write_raw_from_segments(d)
+
+
+def _title(d: Path, what: str) -> str:
+    m = load_meeting(d)
+    return f"# {what} — {m.project} · {m.startedAt[:10]} · {m.appName}\n\n"
+
+
+def clean(d: Path) -> None:
+    """Clean the transcript in 20-minute slices, with names in place of ids."""
+    d = Path(d)
+    speakers = load_speakers(d)
+    turns = turns_of(load_segments(_segments_path(d)))
+    slices: dict[int, list] = {}
+    for t in turns:
+        slices.setdefault(int(t.start // SLICE), []).append(t)
+    parts = []
+    for key in sorted(slices):
+        text = render_lines(slices[key], lambda sid: label(sid, speakers))
+        out = llm.run(_prompt("clean", transcript=text), d / "work", tier="fast")
+        parts.append(str(out).strip())
+    _write(d / "transcript-clean.md", _title(d, "Транскрипт") + "\n\n".join(parts) + "\n")
+
+
+def _duration(d: Path) -> str:
+    m = load_meeting(d)
+    seconds = 0.0
+    if m.endedAt:
+        seconds = (datetime.fromisoformat(m.endedAt) - datetime.fromisoformat(m.startedAt)).total_seconds()
+    if seconds <= 0:
+        segs = load_segments(_segments_path(d))
+        seconds = max((s.end for s in segs), default=0.0)
+    return f"{round(seconds / 60)} хв"
+
+
+def summary(d: Path) -> None:
+    d = Path(d)
+    m = load_meeting(d)
+    speakers = load_speakers(d)
+    lines = []
+    for sp in speakers.speakers:
+        who = label(sp.id, speakers)
+        role = "власник запису" if sp.id == "ME" else (sp.role if sp.role and not sp.unknown else "невідомо")
+        lines.append(f"  - {who} — {role}")
+    prompt = _prompt("summary", project=m.project, date=m.startedAt[:10], duration=_duration(d), app=m.appName,
+                     participants="\n".join(lines),
+                     example=(PROMPTS / "summary-example.md").read_text(encoding="utf-8"),
+                     transcript=(d / "transcript-clean.md").read_text(encoding="utf-8"))
+    text = str(llm.run(prompt, d / "work", tier="smart")).strip() + "\n"
+    n = speakers.unknown_count
+    if n:
+        text = f"> ⚠️ Учасники не розпізнані: {n}\n\n" + text
+    _write(d / "summary.md", text)
