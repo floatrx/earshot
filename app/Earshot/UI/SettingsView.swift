@@ -35,6 +35,15 @@ private struct GeneralTab: View {
                     Button("Змінити…") { pick(\.pipelineDir) }
                 }
             }
+            LabeledContent("Розмір тексту") {
+                HStack {
+                    Text("A").font(.system(size: 11))
+                    Slider(value: $settings.textScale, in: 0.8...1.6, step: 0.1)
+                    Text("A").font(.system(size: 18))
+                    Text("\(Int((settings.textScale * 100).rounded())) %").monospacedDigit()
+                        .foregroundStyle(.secondary).frame(width: 44, alignment: .trailing)
+                }
+            }
             Picker("Іконка в Доку", selection: $settings.dockIcon) {
                 ForEach(DockIcon.allCases) { Text($0.title).tag($0) }
             }

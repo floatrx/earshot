@@ -58,6 +58,8 @@ final class AppSettings {
     var pipelineDir: URL { didSet { defaults.set(pipelineDir.path, forKey: "pipelineDir") } }
     var provider: LLMProvider { didSet { defaults.set(provider.rawValue, forKey: "llmProvider") } }
     var layout: WindowLayout { didSet { defaults.set(layout.rawValue, forKey: "windowLayout") } }
+    /// Text size of the summary, transcript and quotes, 0.8…1.6 (the slider in Settings).
+    var textScale: Double { didSet { defaults.set(textScale, forKey: "textScale") } }
     var dockIcon: DockIcon {
         didSet {
             defaults.set(dockIcon.rawValue, forKey: "dockIcon")
@@ -76,6 +78,8 @@ final class AppSettings {
         pipelineDir = defaults.string(forKey: "pipelineDir").map(URL.init(fileURLWithPath:)) ?? Self.defaultPipelineDir()
         provider = LLMProvider(rawValue: defaults.string(forKey: "llmProvider") ?? "") ?? .auto
         layout = WindowLayout(rawValue: defaults.string(forKey: "windowLayout") ?? "") ?? .compact
+        let scale = defaults.double(forKey: "textScale")
+        textScale = scale > 0 ? min(1.6, max(0.8, scale)) : 1.0
         dockIcon = DockIcon(rawValue: defaults.string(forKey: "dockIcon") ?? "") ?? .whileWindowOpen
         savedKeys = Set(SecretKey.allCases.filter { Keychain.app.read($0.rawValue) != nil })
     }

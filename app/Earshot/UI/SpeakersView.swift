@@ -114,7 +114,7 @@ struct SpeakersView: View {
                         Image(systemName: player.playing == sample ? "stop.circle.fill" : "play.circle.fill")
                     }
                     .buttonStyle(.borderless).font(.title3)
-                    Text("«\(sample.text)»").font(.callout).italic()
+                    Text("«\(sample.text)»").font(.system(size: 13 * model.settings.textScale))
                 }
             }
             HStack(spacing: 10) {

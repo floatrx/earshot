@@ -129,7 +129,7 @@ struct MeetingRow: View {
     var showProject = false
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 4) {
+        VStack(alignment: .leading, spacing: 6) {
             Text(ref.title).font(.body.weight(.medium)).lineLimit(1)
             if showProject, let p = ref.meeting?.project {
                 Text(p).font(.caption).foregroundStyle(.tertiary)
@@ -145,7 +145,7 @@ struct MeetingRow: View {
                 }
             }
         }
-        .padding(.vertical, 8).padding(.horizontal, 4)
+        .padding(.vertical, 12).padding(.horizontal, 8)
         .draggable(ref.url)
         .contextMenu {
             Button("Перейменувати…") { renaming = true }

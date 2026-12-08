@@ -58,7 +58,7 @@ struct MeetingDetailView: View {
     @ViewBuilder private var summary: some View {
         let html = ref.url.appendingPathComponent("summary.html")
         if FileManager.default.fileExists(atPath: html.path) {
-            HTMLView(url: html)
+            HTMLView(url: html, zoom: model.settings.textScale)
         } else {
             placeholder("Вижимки ще нема", "Вона з'явиться, щойно обробка дійде до кроку summary.")
         }
@@ -122,11 +122,13 @@ struct MeetingDetailView: View {
 /// Shows a local HTML file (the pipeline's summary.html).
 struct HTMLView: NSViewRepresentable {
     let url: URL
+    var zoom: Double = 1
 
     func makeNSView(context: Context) -> WKWebView { WKWebView() }
 
     func updateNSView(_ view: WKWebView, context: Context) {
         if view.url != url { view.loadFileURL(url, allowingReadAccessTo: url.deletingLastPathComponent()) }
+        if view.pageZoom != zoom { view.pageZoom = zoom }
     }
 }
 
@@ -150,6 +152,7 @@ enum TranscriptDocument {
 }
 
 struct TranscriptView: View {
+    @Environment(AppModel.self) private var model
     let url: URL
     @State private var turns: [TranscriptDocument.Turn]?
 
@@ -159,7 +162,8 @@ struct TranscriptView: View {
                 ScrollView {
                     LazyVStack(alignment: .leading, spacing: 10) {
                         ForEach(turns) { t in
-                            Text(t.text).font(t.isHeading ? .title3.weight(.semibold) : .body)
+                            Text(t.text).font(.system(size: (t.isHeading ? 17 : 13) * model.settings.textScale,
+                                                      weight: t.isHeading ? .semibold : .regular))
                                 .textSelection(.enabled)
                                 .frame(maxWidth: .infinity, alignment: .leading)
                         }
