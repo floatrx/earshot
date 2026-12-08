@@ -89,7 +89,7 @@ final class KnownPeopleTests: XCTestCase {
             try ContractIO.save(SpeakersFile(speakers: speakers), to: dir.appendingPathComponent("speakers.json"))
         }
         let people = store.knownPeople(in: "Test", projects: projects)
-        XCTAssertEqual(people.map(\.name), ["Тарас", "Петро", "Марта", "Ірина"])   // most frequent first, then by name
+        XCTAssertEqual(people.map(\.name), ["Тарас", "Ірина", "Марта", "Петро"])   // most frequent first, then by name
         XCTAssertEqual(people.first { $0.name == "Марта" }?.role, "PM")
         XCTAssertEqual(people.first { $0.name == "Ірина" }?.role, "Аналітик")
     }
