@@ -5,6 +5,8 @@ import Observation
 @MainActor @Observable
 final class PipelineRunner {
     static let exitRetry: Int32 = 75
+    /// A job marker: rename speakers in the written texts and re-render (`--relabel`), no API call.
+    nonisolated static let relabel = "relabel"
 
     struct Job: Equatable { let dir: URL; let from: String? }
 
@@ -97,7 +99,11 @@ final class PipelineRunner {
         var args = ["run", "--project", settings.pipelineDir.path]
         if settings.pipelineIsBundled { args.append("--frozen") }  // never rewrite uv.lock inside the bundle
         args += ["earshot-process", job.dir.path]
-        if let from = job.from { args += ["--from", from] }
+        if job.from == Self.relabel {
+            args.append("--relabel")
+        } else if let from = job.from {
+            args += ["--from", from]
+        }
         p.arguments = args
         p.environment = settings.pipelineEnvironment()
         p.currentDirectoryURL = job.dir

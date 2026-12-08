@@ -9,6 +9,8 @@ struct SpeakersView: View {
     @State private var choices: [String: SpeakerChoice] = [:]
     @State private var player = SamplePlayer()
     @State private var error: String?
+    @State private var known: [Person] = []
+    @State private var typing: Set<String> = []
 
     var body: some View {
         Group {
@@ -35,10 +37,8 @@ struct SpeakersView: View {
     private func load() {
         file = try? ContractIO.load(SpeakersFile.self, from: ref.url.appendingPathComponent("speakers.json"))
         choices = [:]
-    }
-
-    private var roster: [Person] {
-        model.projects.project(named: ref.meeting?.project ?? "")?.file?.people ?? []
+        typing = []
+        known = model.meetings.knownPeople(in: ref.meeting?.project ?? "", projects: model.projects)
     }
 
     private func meRow(_ s: Speaker) -> some View {
@@ -59,6 +59,12 @@ struct SpeakersView: View {
                     Text("⚠️ не розпізнано").font(.caption).foregroundStyle(.orange)
                 } else {
                     Text("здогадка \(Int(s.confidence * 100))%").font(.caption).foregroundStyle(.secondary)
+                    if choices[s.id] == nil, let guess = s.name {
+                        Button("✓ Так, це \(guess)") {
+                            choices[s.id] = SpeakerChoice(id: s.id, name: guess, role: s.role)
+                        }
+                        .buttonStyle(.bordered).controlSize(.small)
+                    }
                 }
                 Spacer()
                 Text("\(Int(s.talkSeconds / 60)) хв мовлення").font(.caption).foregroundStyle(.secondary)
@@ -72,24 +78,28 @@ struct SpeakersView: View {
                     Text("«\(sample.text)»").font(.callout).italic()
                 }
             }
-            HStack {
-                PersonPicker(name: choice.name, roster: roster)
+            HStack(spacing: 10) {
+                PersonMenu(choice: choice, known: known, typing: typingBinding(s.id))
                 Picker("Роль", selection: choice.role) {
                     Text("—").tag(String?.none)
                     ForEach(Roles.all, id: \.self) { Text($0).tag(String?.some($0)) }
                 }
-                .frame(width: 200)
+                .frame(width: 210)
             }
         }
         .padding(12)
         .background(.quaternary.opacity(0.4), in: RoundedRectangle(cornerRadius: 10))
     }
 
+    private func typingBinding(_ id: String) -> Binding<Bool> {
+        Binding(get: { typing.contains(id) }, set: { on in if on { typing.insert(id) } else { typing.remove(id) } })
+    }
+
     private var saveBar: some View {
         HStack {
             if let error { Text(error).font(.caption).foregroundStyle(.red) }
             Spacer()
-            Button("Зберегти і перегенерувати", action: save)
+            Button("Зберегти і оновити PDF", action: save)
                 .buttonStyle(.borderedProminent)
                 .disabled(changed.isEmpty)
         }
@@ -116,25 +126,37 @@ struct SpeakersView: View {
     }
 }
 
-/// A roster menu plus a free-text field for a new person.
-private struct PersonPicker: View {
-    @Binding var name: String
-    let roster: [Person]
+/// «Хто це?»: people already recognised in this project (roster + earlier meetings), or a new name.
+private struct PersonMenu: View {
+    @Binding var choice: SpeakerChoice
+    let known: [Person]
+    @Binding var typing: Bool
 
     var body: some View {
-        HStack(spacing: 6) {
-            TextField("Ім'я", text: $name).textFieldStyle(.roundedBorder)
-            Menu {
-                ForEach(roster) { p in
-                    Button(p.role.map { "\(p.name) · \($0)" } ?? p.name) { name = p.name }
-                }
-                if !roster.isEmpty { Divider() }
-                Button("+ Нова людина") { name = "" }
-            } label: {
-                Image(systemName: "person.2")
+        if typing {
+            HStack(spacing: 6) {
+                TextField("Ім'я нової людини", text: $choice.name).textFieldStyle(.roundedBorder)
+                Button { typing = false } label: { Image(systemName: "list.bullet") }
+                    .buttonStyle(.borderless).help("Обрати зі списку")
             }
-            .menuStyle(.borderlessButton)
-            .frame(width: 36)
+            .frame(minWidth: 200)
+        } else {
+            Menu {
+                ForEach(known) { p in
+                    Button(p.role.map { "\(p.name) · \($0)" } ?? p.name) {
+                        choice.name = p.name
+                        if let role = p.role { choice.role = role }
+                    }
+                }
+                if !known.isEmpty { Divider() }
+                Button("+ Нова людина…") {
+                    choice.name = ""
+                    typing = true
+                }
+            } label: {
+                Text(choice.name.isEmpty ? "Хто це?" : choice.name)
+            }
+            .frame(minWidth: 200)
         }
     }
 }

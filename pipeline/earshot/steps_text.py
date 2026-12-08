@@ -1,6 +1,7 @@
 """Text steps: name speakers, clean the transcript, write the summary."""
 from __future__ import annotations
 
+import json
 import os
 from datetime import datetime
 from pathlib import Path
@@ -11,7 +12,7 @@ from .merge import render_lines, speakers_of, turns_of, write_raw
 from .transcribe import load_segments, save_segments
 
 PROMPTS = Path(__file__).parent / "prompts"
-ROLES = ["Розробник", "TL", "PM", "Дизайнер", "QA", "Аналітик", "Клієнт", "Інше"]
+ROLES = ["Організатор", "Розробник", "TL", "PM", "Дизайнер", "QA", "Аналітик", "Клієнт", "Інше"]
 SLICE = 1200.0
 NAME_SCHEMA = {
     "type": "object",
@@ -126,6 +127,13 @@ def clean(d: Path) -> None:
         out = llm.run(_prompt("clean", transcript=text), d / "work", tier="fast")
         parts.append(str(out).strip())
     _write(d / "transcript-clean.md", _title(d, "Транскрипт") + "\n\n".join(parts) + "\n")
+    save_labels(d, speakers)
+
+
+def save_labels(d: Path, speakers: Speakers) -> None:
+    """The label each speaker carries in the written texts, so a later rename can find it (see relabel.py)."""
+    labels = {s.id: label(s.id, speakers) for s in speakers.speakers}
+    _write(d / "work" / "labels.json", json.dumps(labels, ensure_ascii=False, indent=1) + "\n")
 
 
 def duration_label(d: Path) -> str:

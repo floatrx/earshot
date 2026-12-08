@@ -107,11 +107,12 @@ struct SpeakerChoice: Hashable {
 }
 
 enum Roles {
-    static let all = ["Розробник", "TL", "PM", "Дизайнер", "QA", "Аналітик", "Клієнт", "Інше"]
+    static let all = ["Організатор", "Розробник", "TL", "PM", "Дизайнер", "QA", "Аналітик", "Клієнт", "Інше"]
 }
 
 extension MeetingStore {
-    /// Marks the chosen speakers confirmed, teaches the project roster, and re-runs the text steps.
+    /// Marks the chosen speakers confirmed, teaches the project roster, and relabels the written texts
+    /// (names and roles only — no transcription, no LLM; the pipeline re-renders and re-sends the PDFs).
     func confirmSpeakers(in dir: URL, _ choices: [SpeakerChoice], projects: ProjectStore,
                          enqueue: (URL, String?) -> Void) throws {
         let url = dir.appendingPathComponent("speakers.json")
@@ -129,6 +130,37 @@ extension MeetingStore {
             }
         }
         try ContractIO.save(file, to: url)
-        enqueue(dir, "clean")
+        enqueue(dir, PipelineRunner.relabel)
+    }
+}
+
+extension MeetingStore {
+    /// People for the «Хто це?» dropdown: the project roster plus every name already recognised in the
+    /// project's meetings (not the owner), most frequent first. A roster role wins over a guessed one.
+    func knownPeople(in project: String, projects: ProjectStore) -> [Person] {
+        var count: [String: Int] = [:]
+        var best: [String: Person] = [:]
+        func add(_ p: Person, rosterRole: Bool) {
+            let key = p.name.lowercased()
+            count[key, default: 0] += 1
+            if var existing = best[key] {
+                if existing.role == nil || rosterRole, let role = p.role { existing.role = role }
+                best[key] = existing
+            } else {
+                best[key] = p
+            }
+        }
+        for p in projects.project(named: project)?.file?.people ?? [] { add(p, rosterRole: true) }
+        for ref in meetings(in: project) {
+            let file = try? ContractIO.load(SpeakersFile.self, from: ref.url.appendingPathComponent("speakers.json"))
+            for s in file?.speakers ?? [] where s.id != "ME" {
+                guard let name = s.name?.trimmingCharacters(in: .whitespaces), !name.isEmpty, !s.isUnknown else { continue }
+                add(Person(name: name, role: s.role), rosterRole: false)
+            }
+        }
+        return best.values.sorted {
+            let (a, b) = (count[$0.id, default: 0], count[$1.id, default: 0])
+            return a != b ? a > b : $0.name.localizedCompare($1.name) == .orderedAscending
+        }
     }
 }

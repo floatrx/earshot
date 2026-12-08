@@ -51,14 +51,15 @@ final class SpeakersTests: XCTestCase {
         XCTAssertEqual(roster.people.filter { $0.name == "Оля" }.count, 1)
     }
 
-    func testConfirmEnqueuesFromClean() throws {
+    func testConfirmEnqueuesRelabelNotRetranscription() throws {
         let dir = try meeting()
         var enqueued: [(URL, String?)] = []
         try store.confirmSpeakers(in: dir, [SpeakerChoice(id: "S1", name: "Тарас", role: "PM")],
                                   projects: projects) { enqueued.append(($0, $1)) }
         XCTAssertEqual(enqueued.count, 1)
         XCTAssertEqual(enqueued.first?.0, dir)
-        XCTAssertEqual(enqueued.first?.1, "clean")
+        XCTAssertEqual(enqueued.first?.1, PipelineRunner.relabel)   // names only: no transcription, no LLM
+        XCTAssertTrue(Roles.all.contains("Організатор"))
     }
 
     func testSpeakersEncodeNullsForThePipeline() throws {
@@ -67,5 +68,29 @@ final class SpeakersTests: XCTestCase {
                                   projects: projects) { _, _ in }
         let json = try String(contentsOf: dir.appendingPathComponent("speakers.json"), encoding: .utf8)
         XCTAssertTrue(json.contains("\"role\" : null"), json)    // the pipeline's strict loader needs every key
+    }
+}
+
+@MainActor
+final class KnownPeopleTests: XCTestCase {
+    func testKnownPeopleMergeRosterAndEarlierMeetings() throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent("earshot-people-\(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: root) }
+        let projects = ProjectStore(root: root)
+        try projects.create(name: "Test")
+        try projects.addPerson(Person(name: "Марта", role: "PM"), to: "Test")
+        let store = MeetingStore(root: root)
+        for names in [["Тарас", "Ірина"], ["тарас", nil, "Петро"]] {
+            let dir = try store.createMeeting(project: "Test", appName: "Zoom", bundleId: "", mode: .call, ownerName: "Я")
+            let speakers = names.enumerated().map { i, n in
+                Speaker(id: "S\(i + 1)", source: "system", name: n, role: n == "Ірина" ? "Аналітик" : nil,
+                        confidence: 0.8, confirmed: false, talkSeconds: 60)
+            }
+            try ContractIO.save(SpeakersFile(speakers: speakers), to: dir.appendingPathComponent("speakers.json"))
+        }
+        let people = store.knownPeople(in: "Test", projects: projects)
+        XCTAssertEqual(people.map(\.name), ["Тарас", "Петро", "Марта", "Ірина"])   // most frequent first, then by name
+        XCTAssertEqual(people.first { $0.name == "Марта" }?.role, "PM")
+        XCTAssertEqual(people.first { $0.name == "Ірина" }?.role, "Аналітик")
     }
 }

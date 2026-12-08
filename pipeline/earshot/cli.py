@@ -16,7 +16,7 @@ from dataclasses import replace
 from datetime import datetime, timedelta
 from pathlib import Path
 
-from . import audio, render, secrets, steps_text, telegram, transcribe
+from . import audio, relabel, render, secrets, steps_text, telegram, transcribe
 from .contracts import load_meeting, load_speakers, save_speakers
 from .errors import StepError
 from .merge import combine, speakers_of
@@ -142,12 +142,19 @@ def meeting_lock(d: Path):
             fcntl.flock(fh, fcntl.LOCK_UN)
 
 
-def process(d: Path, from_step: str | None = None) -> int:
+def process(d: Path, from_step: str | None = None, relabel_only: bool = False) -> int:
     with meeting_lock(d) as locked:
         if not locked:
             print("earshot: this meeting is already being processed", file=sys.stderr)
             return EXIT_RETRY
-        return _process(Path(d), from_step)
+        d = Path(d)
+        if relabel_only and relabel.relabel(d):
+            # Names changed after the texts were written: no API call, just new PDFs.
+            _update_unknown(d)
+            st = Status.load(d)
+            if st.state("render") == "done":
+                st.reset_from("render")
+        return _process(d, from_step)
 
 
 def _process(d: Path, from_step: str | None) -> int:
@@ -216,6 +223,7 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--from", dest="from_step")
     ap.add_argument("--import", dest="import_file", type=Path)
     ap.add_argument("--project")
+    ap.add_argument("--relabel", action="store_true", help="rename speakers in the written texts, then re-render")
     try:
         args = ap.parse_args(argv)
     except SystemExit:
@@ -233,7 +241,7 @@ def main(argv: list[str] | None = None) -> int:
     if not args.meeting_dir or not (args.meeting_dir / "meeting.json").exists():
         ap.print_usage(sys.stderr)
         return EXIT_USAGE
-    return process(args.meeting_dir, args.from_step)
+    return process(args.meeting_dir, args.from_step, relabel_only=args.relabel)
 
 
 if __name__ == "__main__":
