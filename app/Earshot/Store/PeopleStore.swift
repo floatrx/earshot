@@ -82,11 +82,30 @@ final class PeopleStore {
         reload()
     }
 
+    /// The directory for an edit: missing → empty, unreadable → an error (and a `.bak` copy), never a silent wipe.
+    private func loadForEdit() throws -> [Teammate] {
+        guard FileManager.default.fileExists(atPath: file.path) else { return [] }
+        do {
+            return try ContractIO.load(PeopleFile.self, from: file).people
+        } catch {
+            let bak = file.appendingPathExtension("bak")
+            try? FileManager.default.removeItem(at: bak)
+            try? FileManager.default.copyItem(at: file, to: bak)
+            throw UnreadableFile(path: file.path)
+        }
+    }
+
     private func change(_ edit: (inout [Teammate]) -> Void) throws {
-        var list = Self.load(root: root)
+        var list = try loadForEdit()
         edit(&list)
         try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
         try ContractIO.save(PeopleFile(people: list), to: file)
         people = list
     }
+}
+
+/// A JSON file that exists but cannot be read: edits stop instead of overwriting it.
+struct UnreadableFile: Error, LocalizedError {
+    let path: String
+    var errorDescription: String? { "Не вдалося прочитати \((path as NSString).lastPathComponent) — копія збережена як .bak, файл не змінено." }
 }

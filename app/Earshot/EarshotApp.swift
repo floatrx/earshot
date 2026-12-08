@@ -138,6 +138,7 @@ final class AppModel {
             runner.enqueue(dir)
         }
         projects.reload()
+        refreshInterrupted()
     }
 
     /// Archive, restore or delete a call; refused while it is recorded, processed or queued.
@@ -150,12 +151,13 @@ final class AppModel {
 
     private func change(_ url: URL, _ action: () throws -> Void) -> Bool {
         moveError = nil
-        if recorder.active?.dir == url || runner.current == url || runner.queue.contains(where: { $0.dir == url }) {
+        if recorder.active?.dir == url || runner.current == url {
             moveError = "Запис ще пишеться або обробляється — спробуй, коли обробка завершиться."
             return false
         }
         do {
             try action()
+            runner.forget(url)   // a queued job or a pending retry must not recreate the old folder
             projects.reload()
             refreshInterrupted()
             return true
@@ -170,14 +172,19 @@ final class AppModel {
     @discardableResult
     func moveMeeting(_ url: URL, to project: String) -> URL? {
         moveError = nil
-        let busy = recorder.active?.dir == url || runner.current == url || runner.queue.contains { $0.dir == url }
+        let busy = recorder.active?.dir == url || runner.current == url
         if busy {
             moveError = "Запис ще пишеться або обробляється — перемісти його, коли обробка завершиться."
             return nil
         }
         do {
             let dest = try meetings.move(url, toProject: project)
+            // Its queued job or pending retry follows the call to its new folder.
+            let wasWaiting = runner.queue.contains { $0.dir == url } || runner.pendingRetries.contains(url)
+            runner.forget(url)
+            if wasWaiting { runner.enqueue(dest) }
             projects.reload()
+            refreshInterrupted()
             return dest
         } catch {
             moveError = "Не вдалося перемістити: \(error.localizedDescription)"

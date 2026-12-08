@@ -22,6 +22,7 @@ final class RecordingSession {
     private var tap: ProcessTap?
     private var writers: [String: TrackWriter] = [:]
     private var ticker: Timer?
+    private var starting = false
 
     var isRecording: Bool { active != nil }
 
@@ -33,25 +34,33 @@ final class RecordingSession {
 
     func start(project: String, appName: String, bundleId: String, mode: MeetingMode,
                target: ProcessTap.Target, model: AppModel) async {
-        guard active == nil else { return }
+        // `starting` closes the gap while the permission prompt is up: a second start (toolbar + call prompt)
+        // must not make a second session.
+        guard active == nil, !starting else { return }
+        starting = true
+        defer { starting = false }
         lastError = nil
         guard await MicRecorder.requestAccess() else {
             lastError = "Немає доступу до мікрофона: Системні параметри → Приватність → Мікрофон."
             return
         }
+        var dir: URL?
         do {
-            let dir = try model.meetings.createMeeting(project: project, appName: appName, bundleId: bundleId,
-                                                        mode: mode, ownerName: model.settings.ownerName)
+            dir = try model.meetings.createMeeting(project: project, appName: appName, bundleId: bundleId,
+                                                    mode: mode, ownerName: model.settings.ownerName)
+            guard let dir else { return }
+            // Owned by self from the moment they exist, so cleanup() releases whatever was started before a failure.
             let mic = MicRecorder()
+            self.mic = mic
             let micWriter = try TrackWriter(url: dir.appendingPathComponent("mic.caf"), sampleRate: mic.sampleRate)
+            writers["mic"] = micWriter
             let tap = ProcessTap()
+            self.tap = tap
             let format = try tap.prepare(target)
             let sysWriter = try TrackWriter(url: dir.appendingPathComponent("system.caf"), sampleRate: format.sampleRate)
+            writers["system"] = sysWriter
             try mic.start(writer: micWriter)
             try tap.start(format: format, writer: sysWriter)
-            self.mic = mic
-            self.tap = tap
-            writers = ["mic": micWriter, "system": sysWriter]
             active = Active(dir: dir, project: project, bundleId: bundleId, startedAt: Date())
             try? model.projects.rememberBundleId(bundleId, for: project)
             ticker = Timer.scheduledTimer(withTimeInterval: 0.1, repeats: true) { [weak self] _ in
@@ -59,6 +68,8 @@ final class RecordingSession {
             }
         } catch {
             cleanup()
+            // Nothing was recorded: no half-made folder that would show up as an «interrupted» call.
+            if let dir { try? FileManager.default.removeItem(at: dir) }
             lastError = "Не вдалося почати запис: \(error.localizedDescription)"
         }
     }

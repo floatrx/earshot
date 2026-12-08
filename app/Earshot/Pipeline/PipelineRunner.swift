@@ -40,8 +40,20 @@ final class PipelineRunner {
         }
     }
 
+    /// Calls waiting for a retry after a network error (1–60 min).
+    private(set) var pendingRetries: Set<URL> = []
+
+    /// Drops a call from the queue and its pending retry (it was archived, moved or deleted).
+    func forget(_ dir: URL) {
+        queue.removeAll { $0.dir == dir }
+        pendingRetries.remove(dir)
+        attempts[dir] = nil
+    }
+
     func enqueue(_ dir: URL, from step: String? = nil) {
-        guard current != dir, !queue.contains(where: { $0.dir == dir }) else { return }
+        // A folder without meeting.json is gone (deleted or moved): never recreate it as a ghost.
+        guard current != dir, !queue.contains(where: { $0.dir == dir }),
+              FileManager.default.fileExists(atPath: dir.appendingPathComponent("meeting.json").path) else { return }
         queue.append(Job(dir: dir, from: step))
         pump()
     }
@@ -82,9 +94,12 @@ final class PipelineRunner {
             attempts[job.dir] = attempt + 1
             let delay = Self.retryDelay(attempt: attempt)
             lastFailure = (job.dir, "Мережа недоступна, повтор через \(Int(delay / 60)) хв")
+            pendingRetries.insert(job.dir)
             Task { [weak self] in
                 try? await Task.sleep(for: .seconds(delay))
-                self?.enqueue(job.dir)
+                // Cancelled by forget(): the call was archived, moved or deleted while waiting.
+                guard let self, self.pendingRetries.remove(job.dir) != nil else { return }
+                self.enqueue(job.dir)
             }
         default:
             let st = try? ContractIO.load(StatusFile.self, from: job.dir.appendingPathComponent("status.json"))

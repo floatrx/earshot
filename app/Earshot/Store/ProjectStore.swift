@@ -44,7 +44,11 @@ final class ProjectStore {
 
     @discardableResult
     func create(name: String) throws -> URL {
-        let clean = name.trimmingCharacters(in: .whitespacesAndNewlines).replacingOccurrences(of: "/", with: "-")
+        var clean = name.trimmingCharacters(in: .whitespacesAndNewlines).replacingOccurrences(of: "/", with: "-")
+            .replacingOccurrences(of: ":", with: "-")
+        // A leading dot hides the folder (and «..» escapes the root): such a project would vanish.
+        while clean.hasPrefix(".") { clean.removeFirst() }
+        guard !clean.isEmpty else { throw UnreadableFile(path: name) }
         let url = root.appendingPathComponent(clean)
         try FileManager.default.createDirectory(at: url, withIntermediateDirectories: true)
         let file = url.appendingPathComponent("project.json")
@@ -106,7 +110,20 @@ final class ProjectStore {
 
     private func update(_ projectName: String, _ change: (inout ProjectFile) -> Void) throws {
         let url = root.appendingPathComponent(projectName).appendingPathComponent("project.json")
-        var file = (try? ContractIO.load(ProjectFile.self, from: url)) ?? ProjectFile(name: projectName)
+        var file: ProjectFile
+        if FileManager.default.fileExists(atPath: url.path) {
+            do {
+                file = try ContractIO.load(ProjectFile.self, from: url)
+            } catch {
+                // Never rebuild an unreadable roster from scratch: that would wipe people, icon and colour.
+                let bak = url.appendingPathExtension("bak")
+                try? FileManager.default.removeItem(at: bak)
+                try? FileManager.default.copyItem(at: url, to: bak)
+                throw UnreadableFile(path: url.path)
+            }
+        } else {
+            file = ProjectFile(name: projectName)
+        }
         change(&file)
         try ContractIO.save(file, to: url)
         reload()
