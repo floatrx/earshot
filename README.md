@@ -2,7 +2,7 @@
 
 **Record a call on your Mac. Get a transcript with names and a summary with tasks.**
 
-![EarShot: a call's summary with participant faces and tasks](docs/screenshot-dark.png)
+![EarShot: a call's summary with who-spoke-when, participant faces and tasks](docs/screenshot-dark.png)
 
 EarShot is a free, open-source macOS menu-bar app. It records a call as two tracks, **your microphone** and **the
 call app's sound** (Zoom, Meet in a browser, Telegram, Slack, Teams, FaceTime…). After the call it:
@@ -21,6 +21,8 @@ The app works in Ukrainian; the summaries are in Ukrainian too.
   keeps one face and role per person across all projects.
 - 💬 **Ask your calls.** «Запитати» answers questions about one call or a whole project, on your Claude or
   ChatGPT subscription (`claude -p` / `codex exec`).
+- 📊 **Charts.** Who spoke when (click a moment to open the transcript there), a project overview with minutes per
+  week and the regulars, and a live level wave while recording.
 - ✅ **Tasks, ready for an AI session.** Every summary has a «Задачі» section. «Скопіювати для AI» puts a prompt
   with the summary and transcript paths on the clipboard.
 - 📁 **Projects.** Calls are grouped by project. Rename a call, add a note, drag it to another project.
@@ -80,6 +82,13 @@ by more than half.
 
 **Known limit:** Safari calls are not detected, because Safari plays audio from WebKit helper processes. Record
 them manually.
+
+## Project overview
+
+«Огляд проєкту» at the top of the call list: calls, hours, tasks in summaries and this month's cost; minutes of
+calls per week; who is on the calls most often.
+
+![«Огляд проєкту»: tiles, minutes per week and the regulars](docs/screenshot-overview.png)
 
 ## Ask about a call or a project
 
@@ -170,7 +179,7 @@ cd app && xcodegen generate && xcodebuild -project Earshot.xcodeproj -scheme Ear
 ```
 
 `demo/Meetings` holds a made-up team (Acme Mobile, Design) with processed calls, faces and a chat. Open it
-without touching your own calls. `-demo` runs no processing; `-appearance light|dark` forces the look for
+without touching your own calls. `-demo` processes nothing (no API calls, no Telegram); `-appearance light|dark` forces the look for
 screenshots:
 
 ```bash

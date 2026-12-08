@@ -51,6 +51,8 @@ final class PipelineRunner {
     }
 
     func enqueue(_ dir: URL, from step: String? = nil) {
+        // A demo launch never processes anything: no API calls, no Telegram (a demo recording once was sent).
+        guard !AppModel.launchFlags.demo else { return }
         // A folder without meeting.json is gone (deleted or moved): never recreate it as a ghost.
         guard current != dir, !queue.contains(where: { $0.dir == dir }),
               FileManager.default.fileExists(atPath: dir.appendingPathComponent("meeting.json").path) else { return }
