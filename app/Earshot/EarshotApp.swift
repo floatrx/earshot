@@ -3,33 +3,41 @@ import UserNotifications
 
 @main
 struct EarshotApp: App {
-    @State private var model = AppModel()
+    @NSApplicationDelegateAdaptor(AppDelegate.self) private var delegate
 
     var body: some Scene {
-        MenuBarExtra {
-            MenuBarView()
-                .environment(model)
-        } label: {
-            MenuBarLabel().environment(model)
-        }
-        .menuBarExtraStyle(.window)
-
-        mainWindow
-
+        // The status item and the main window are AppKit (AppDelegate). A scene is still required.
         Settings {
-            SettingsView()
-                .environment(model)
+            SettingsView().environment(AppModel.shared)
         }
     }
+}
 
-    private var mainWindow: some Scene {
-        Window("earshot", id: "main") { MainWindow().environment(model) }
+@MainActor
+final class AppDelegate: NSObject, NSApplicationDelegate {
+    private var statusItem: StatusItemController?
+    private var window: MainWindowController?
+
+    func applicationDidFinishLaunching(_ notification: Notification) {
+        guard ProcessInfo.processInfo.environment["XCTestConfigurationFilePath"] == nil else { return }
+        let model = AppModel.shared
+        let window = MainWindowController(model: model)
+        self.window = window
+        statusItem = StatusItemController(model: model, window: window, settings: SettingsWindowController(model: model))
+        if AppModel.launchFlags.openMain { window.show() }
+    }
+
+    /// A click on the app in Finder or Spotlight while it runs shows the window.
+    func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool {
+        window?.show()
+        return false
     }
 }
 
 /// Shared app state.
 @MainActor @Observable
 final class AppModel {
+    static let shared = AppModel()
     let settings = AppSettings()
     let projects: ProjectStore
     let meetings: MeetingStore

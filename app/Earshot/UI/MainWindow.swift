@@ -22,6 +22,7 @@ struct MainWindow: View {
             }
         }
         .frame(minWidth: 960, minHeight: 600)
+        .toolbar { RecordToolbar(model: model) }
         .task(id: project) { [project] in await poll(project) }
         .onAppear {
             model.projects.reload()
@@ -68,18 +69,23 @@ struct MainWindow: View {
         return !moved.isEmpty
     }
 
-    @ViewBuilder private var list: some View {
+    private var list: some View {
+        meetingList
+            .safeAreaInset(edge: .top, spacing: 0) { AttentionBanners() }
+            .navigationSplitViewColumnWidth(min: 280, ideal: 320)
+    }
+
+    @ViewBuilder private var meetingList: some View {
         if meetings.isEmpty {
             ContentUnavailableView {
                 Label("Зустрічей ще нема", systemImage: "waveform")
             } description: {
-                Text("Почни запис з меню earshot у меню-барі — або earshot сам запропонує запис, коли почнеться дзвінок.")
+                Text("Натисни «Записати» вгорі — або earshot сам запропонує запис, коли почнеться дзвінок.")
             }
         } else {
             List(meetings, selection: $meeting) { ref in
                 MeetingRow(ref: ref).tag(ref.url)
             }
-            .navigationSplitViewColumnWidth(min: 280, ideal: 320)
         }
     }
 
