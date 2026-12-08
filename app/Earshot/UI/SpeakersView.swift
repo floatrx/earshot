@@ -41,7 +41,8 @@ struct SpeakersView: View {
         typing = []
         // A face chosen for the owner puts them in the roster; they are never a candidate for another speaker.
         let owner = file?.speakers.first { $0.id == "ME" }?.name.map(Avatars.key)
-        known = model.meetings.knownPeople(in: ref.meeting?.project ?? "", projects: model.projects)
+        known = model.meetings.knownPeople(in: ref.meeting?.project ?? "", projects: model.projects,
+                                           people: model.people.people)
             .filter { Avatars.key($0.name) != owner }
     }
 
@@ -55,11 +56,11 @@ struct SpeakersView: View {
     /// The speaker's face; «Інше обличчя» steps to the next one and remembers it in the project roster.
     private func faceView(_ s: Speaker) -> some View {
         let name = s.isUnknown ? nil : s.name?.nonEmpty
-        let index = name.map { Avatars.face(for: $0, roster: roster) }
+        let index = name.map { model.people.face(for: $0, roster: roster) }
         return FaceButton(face: Face(name: name ?? "Невідомий", index: index)) { picked in
             guard let name else { return }
             do {
-                try model.projects.setAvatar(picked, for: name, in: ref.meeting?.project ?? ProjectStore.inbox)
+                try model.people.setAvatar(picked, for: name)
                 faceVersion += 1
             } catch {
                 self.error = "Не вдалося зберегти обличчя."
@@ -76,7 +77,7 @@ struct SpeakersView: View {
 
     private func nextFace(_ name: String, current: Int) {
         do {
-            try model.projects.cycleAvatar(for: name, in: ref.meeting?.project ?? ProjectStore.inbox, current: current)
+            try model.people.setAvatar((current + 1) % Avatars.count, for: name)
             faceVersion += 1
         } catch {
             self.error = "Не вдалося зберегти обличчя."
@@ -156,6 +157,7 @@ struct SpeakersView: View {
             try model.meetings.confirmSpeakers(in: ref.url, changed, projects: model.projects) {
                 model.runner.enqueue($0, from: $1)
             }
+            for c in changed { try? model.people.learn(name: c.name, role: c.role) }
             error = nil
             load()
         } catch {
@@ -274,7 +276,7 @@ struct FacePicker: View {
             HStack {
                 Button("Як з імені") { pick(nil) }
                 Spacer()
-                Text("Запам'ятаю для цього проєкту").font(.caption).foregroundStyle(.secondary)
+                Text("Одне обличчя в усіх проєктах").font(.caption).foregroundStyle(.secondary)
             }
         }
         .padding(14)

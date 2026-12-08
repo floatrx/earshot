@@ -19,8 +19,9 @@ enum Avatars {
         return Int(h % UInt32(count))
     }
 
-    /// The roster's chosen face wins over the hash.
-    nonisolated static func face(for name: String, roster: [Person]) -> Int {
+    /// The directory's face wins, then an older per-project choice, then the name hash.
+    nonisolated static func face(for name: String, people: [Teammate] = [], roster: [Person] = []) -> Int {
+        if let i = people.first(where: { $0.matches(name) })?.avatar { return ((i % count) + count) % count }
         if let i = roster.first(where: { key($0.name) == key(name) })?.avatar { return ((i % count) + count) % count }
         return index(for: name)
     }

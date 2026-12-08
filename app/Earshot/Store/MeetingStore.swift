@@ -31,7 +31,8 @@ final class MeetingStore {
         let urls = (try? FileManager.default.contentsOfDirectory(at: dir, includingPropertiesForKeys: nil,
                                                                  options: [.skipsHiddenFiles])) ?? []
         let roster = roster(of: project)
-        return urls.compactMap { load($0, roster: roster) }.sorted { $0.startedAt > $1.startedAt }
+        let people = PeopleStore.load(root: root)
+        return urls.compactMap { load($0, roster: roster, people: people) }.sorted { $0.startedAt > $1.startedAt }
     }
 
     func roster(of project: String) -> [Person] {
@@ -39,20 +40,20 @@ final class MeetingStore {
         return (try? ContractIO.load(ProjectFile.self, from: file))?.people ?? []
     }
 
-    func load(_ url: URL, roster: [Person] = []) -> MeetingRef? {
+    func load(_ url: URL, roster: [Person] = [], people: [Teammate] = []) -> MeetingRef? {
         let file = url.appendingPathComponent("meeting.json")
         guard FileManager.default.fileExists(atPath: file.path) else { return nil }
         let speakers = try? ContractIO.load(SpeakersFile.self, from: url.appendingPathComponent("speakers.json"))
         return MeetingRef(url: url, meeting: try? ContractIO.load(MeetingFile.self, from: file),
                           status: try? ContractIO.load(StatusFile.self, from: url.appendingPathComponent("status.json")),
-                          faces: Self.faces(speakers, roster: roster))
+                          faces: Self.faces(speakers, roster: roster, people: people))
     }
 
     /// Named, recognised speakers with their faces, ME first; unknown speakers are left out of the row.
-    static func faces(_ file: SpeakersFile?, roster: [Person]) -> [Face] {
+    static func faces(_ file: SpeakersFile?, roster: [Person], people: [Teammate] = []) -> [Face] {
         let named = (file?.speakers ?? []).filter { !$0.isUnknown && ($0.name?.nonEmpty != nil) }
             .sorted { ($0.id == "ME" ? 0 : 1, -$0.talkSeconds) < ($1.id == "ME" ? 0 : 1, -$1.talkSeconds) }
-        return named.map { s in Face(name: s.name!, index: Avatars.face(for: s.name!, roster: roster)) }
+        return named.map { s in Face(name: s.name!, index: Avatars.face(for: s.name!, people: people, roster: roster)) }
     }
 
     /// Creates the folder and its `meeting.json`. A name collision adds ` (2)`, ` (3)`, …
@@ -188,7 +189,7 @@ extension MeetingStore {
 extension MeetingStore {
     /// People for the «Хто це?» dropdown: the project roster plus every name already recognised in the
     /// project's meetings (not the owner), most frequent first. A roster role wins over a guessed one.
-    func knownPeople(in project: String, projects: ProjectStore) -> [Person] {
+    func knownPeople(in project: String, projects: ProjectStore, people: [Teammate] = []) -> [Person] {
         var count: [String: Int] = [:]
         var best: [String: Person] = [:]
         func add(_ p: Person, rosterRole: Bool) {
@@ -205,6 +206,8 @@ extension MeetingStore {
             }
         }
         for p in projects.project(named: project)?.file?.people ?? [] { add(p, rosterRole: true) }
+        // The directory: everyone known in any project, with their default role (a project role wins).
+        for t in people where best[t.name.lowercased()] == nil { add(Person(name: t.name, role: t.role), rosterRole: false) }
         for ref in meetings(in: project) {
             let file = try? ContractIO.load(SpeakersFile.self, from: ref.url.appendingPathComponent("speakers.json"))
             for s in file?.speakers ?? [] where s.id != "ME" {

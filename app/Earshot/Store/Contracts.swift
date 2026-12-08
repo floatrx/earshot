@@ -53,6 +53,37 @@ struct Person: Codable, Hashable, Identifiable {
     }
 }
 
+/// One person in `<meetings root>/people.json`: the same face and default role in every project.
+struct Teammate: Codable, Hashable, Identifiable {
+    var name: String
+    var avatar: Int?
+    var role: String?
+    var aliases: [String] = []
+    var id: String { Avatars.key(name) }
+
+    func matches(_ other: String) -> Bool {
+        let key = Avatars.key(other)
+        return key == id || aliases.contains { Avatars.key($0) == key }
+    }
+
+    init(name: String, avatar: Int? = nil, role: String? = nil, aliases: [String] = []) {
+        self.name = name; self.avatar = avatar; self.role = role; self.aliases = aliases
+    }
+
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        name = try c.decode(String.self, forKey: .name)
+        avatar = try c.decodeIfPresent(Int.self, forKey: .avatar)
+        role = try c.decodeIfPresent(String.self, forKey: .role)
+        aliases = try c.decodeIfPresent([String].self, forKey: .aliases) ?? []
+    }
+}
+
+struct PeopleFile: VersionedContract, Hashable {
+    var version = 1
+    var people: [Teammate] = []
+}
+
 struct ProjectFile: VersionedContract, Hashable {
     var version = 1
     var name: String

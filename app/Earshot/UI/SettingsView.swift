@@ -7,6 +7,7 @@ struct SettingsView: View {
     var body: some View {
         TabView {
             GeneralTab().tabItem { Label("Загальне", systemImage: "gearshape") }
+            PeopleTab().tabItem { Label("Люди", systemImage: "person.2") }
             KeysTab().tabItem { Label("Ключі", systemImage: "key") }
         }
         .frame(width: 520)
@@ -127,5 +128,125 @@ private struct LaunchAtLoginToggle: View {
             self.error = "Не вдалося змінити автозапуск: \(error.localizedDescription)"
         }
         enabled = SMAppService.mainApp.status == .enabled
+    }
+}
+
+/// «Люди»: the directory shared by every project — one face, a default role and aliases per person.
+struct PeopleTab: View {
+    @Environment(AppModel.self) private var model
+    @State private var editing: Teammate?
+    @State private var adding = false
+    @State private var error: String?
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Text("Одне обличчя й роль за замовчуванням для людини в усіх проєктах. Роль у конкретному проєкті перекриває цю.")
+                .font(.caption).foregroundStyle(.secondary)
+            List {
+                ForEach(sorted) { person in
+                    HStack(spacing: 12) {
+                        FaceButton(face: Face(name: person.name, index: model.people.face(for: person.name))) { picked in
+                            run { try model.people.setAvatar(picked, for: person.name) }
+                        }
+                        VStack(alignment: .leading, spacing: 2) {
+                            HStack(spacing: 6) {
+                                Text(person.name).font(.body.weight(.medium))
+                                if isOwner(person) { Text("це ти").font(.caption).foregroundStyle(.secondary) }
+                            }
+                            Text(subtitle(person)).font(.caption).foregroundStyle(.secondary)
+                        }
+                        Spacer()
+                        Button("Змінити…") { editing = person }.buttonStyle(.borderless)
+                    }
+                    .padding(.vertical, 2)
+                    .contextMenu {
+                        Button("Змінити…") { editing = person }
+                        if !isOwner(person) { Button("Це я") { model.settings.ownerName = person.name } }
+                        if !isOwner(person) { Button("Видалити", role: .destructive) { run { try model.people.delete(person) } } }
+                    }
+                }
+            }
+            .frame(minHeight: 280)
+            HStack {
+                Button { adding = true } label: { Label("Додати людину", systemImage: "plus") }
+                Spacer()
+                if let error { Text(error).font(.caption).foregroundStyle(.red) }
+            }
+        }
+        .sheet(item: $editing) { p in
+            TeammateSheet(person: p, isMe: isOwner(p)) { new, me in commit(new, replacing: p, me: me) }
+        }
+        .sheet(isPresented: $adding) {
+            TeammateSheet(person: nil, isMe: false) { new, me in commit(new, replacing: nil, me: me) }
+        }
+        .onAppear { model.people.reload() }
+    }
+
+    /// The owner first, then by name.
+    private var sorted: [Teammate] {
+        model.people.people.sorted { (isOwner($0) ? 0 : 1, $0.name.lowercased()) < (isOwner($1) ? 0 : 1, $1.name.lowercased()) }
+    }
+
+    private func isOwner(_ p: Teammate) -> Bool { p.matches(model.settings.ownerName) }
+
+    private func subtitle(_ p: Teammate) -> String {
+        let parts = [p.role ?? "роль не вказана"] + (p.aliases.isEmpty ? [] : ["також: " + p.aliases.joined(separator: ", ")])
+        return parts.joined(separator: " · ")
+    }
+
+    /// Saves a person; «Це я» makes them the owner (the name the transcript uses for my mic).
+    private func commit(_ person: Teammate, replacing old: Teammate?, me: Bool) {
+        run { try model.people.save(person, replacing: old) }
+        if me { model.settings.ownerName = person.name }
+    }
+
+    private func run(_ action: () throws -> Void) {
+        do { try action(); error = nil } catch { self.error = "Не вдалося зберегти people.json." }
+    }
+}
+
+/// Add or edit one person: name, default role, aliases (other spellings of the same name).
+private struct TeammateSheet: View {
+    @Environment(\.dismiss) private var dismiss
+    let person: Teammate?
+    let isMe: Bool
+    let save: (Teammate, Bool) -> Void
+    @State private var me = false
+    @State private var name = ""
+    @State private var role: String?
+    @State private var aliases = ""
+
+    var body: some View {
+        Form {
+            TextField("Ім'я", text: $name)
+            Picker("Роль за замовчуванням", selection: $role) {
+                Text("—").tag(String?.none)
+                ForEach(Roles.all, id: \.self) { Text($0).tag(String?.some($0)) }
+            }
+            TextField("Інші написання", text: $aliases, prompt: Text("через кому: Alex, Олександр"))
+            Toggle("Це я", isOn: $me)
+                .help("Мій мікрофон у транскрипті підписується цим ім'ям")
+            HStack {
+                Spacer()
+                Button("Скасувати") { dismiss() }
+                Button("Зберегти") {
+                    var p = person ?? Teammate(name: "")
+                    p.name = name.trimmingCharacters(in: .whitespaces)
+                    p.role = role
+                    p.aliases = aliases.split(separator: ",").compactMap { String($0).nonEmpty }
+                    save(p, me)
+                    dismiss()
+                }
+                .keyboardShortcut(.defaultAction)
+                .disabled(name.nonEmpty == nil)
+            }
+        }
+        .padding(20).frame(width: 400)
+        .onAppear {
+            name = person?.name ?? ""
+            role = person?.role
+            aliases = person?.aliases.joined(separator: ", ") ?? ""
+            me = isMe
+        }
     }
 }

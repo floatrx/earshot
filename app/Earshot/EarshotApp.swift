@@ -41,6 +41,7 @@ final class AppModel {
     let settings = AppSettings()
     let projects: ProjectStore
     let meetings: MeetingStore
+    let people: PeopleStore
     let recorder = RecordingSession()
     let runner: PipelineRunner
     var missingTools = DependencyCheck.missing()
@@ -57,12 +58,14 @@ final class AppModel {
     init() {
         projects = ProjectStore(root: settings.meetingsRoot)
         meetings = MeetingStore(root: settings.meetingsRoot)
+        people = PeopleStore(root: settings.meetingsRoot)
         runner = PipelineRunner(settings: settings)
         Avatars.directory = settings.pipelineDir.appendingPathComponent("earshot/assets/avatars")
         refreshInterrupted()
         // A unit-test host or a demo launch must never process the user's meetings.
         if ProcessInfo.processInfo.environment["XCTestConfigurationFilePath"] == nil, !Self.launchFlags.demo {
             settings.importKeysFromSecretFiles()
+            people.migrateIfNeeded(owner: settings.ownerName)
             runner.resumeUnfinished()
             startCallDetection()
         }
@@ -165,5 +168,6 @@ final class AppModel {
     func rootChanged() {
         projects.root = settings.meetingsRoot
         meetings.root = settings.meetingsRoot
+        people.root = settings.meetingsRoot
     }
 }
