@@ -1,13 +1,18 @@
 """Markdown → HTML (markdown-it-py) → PDF (headless Chrome)."""
 from __future__ import annotations
 
+import html as htmllib
+import json
 import os
+import re
 import subprocess
 import tempfile
 from pathlib import Path
 
 from markdown_it import MarkdownIt
 
+from . import avatars
+from .contracts import load_project, load_speakers
 from .errors import StepError
 
 CHROME = "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome"
@@ -24,6 +29,9 @@ code { font-family: Menlo, monospace; font-size: 9pt; background: #f4f4f4; paddi
 p { margin: 4pt 0; } hr { border: 0; border-top: 1px solid #ddd; margin: 12pt 0; }
 body { margin: 0 auto; max-width: 820px; padding: 4pt 2pt; }
 @media screen { body { padding: 22px 32px 40px; } }
+.face { width: 24px; height: 24px; border-radius: 50%; background: #e9e9ea; vertical-align: middle; margin-right: 6px;
+  display: inline-block; text-align: center; line-height: 24px; font-weight: 600; color: #555;
+  -webkit-print-color-adjust: exact; print-color-adjust: exact; }
 @media screen and (prefers-color-scheme: dark) {
   body { background: #1e1e1e; color: #e6e6e6; }
   h2, hr { border-color: #3a3a3a; } th, td { border-color: #444; } th { background: #2a2a2a; }
@@ -38,8 +46,48 @@ def md_to_html(src: str) -> str:
     return _md.render(src)
 
 
-def page(src: str) -> str:
-    return f"<!doctype html><meta charset=utf-8><style>{CSS}</style>{md_to_html(src)}"
+def page(src: str, d: Path | None = None) -> str:
+    body = md_to_html(src)
+    if d is not None:
+        body = add_faces(body, d)
+    return f"<!doctype html><meta charset=utf-8><style>{CSS}</style>{body}"
+
+
+def _faces(d: Path) -> dict[str, int | None]:
+    """Speaker label → face index; None for an unknown speaker."""
+    from .steps_text import label  # local: steps_text is heavier and imports llm
+
+    speakers = load_speakers(d)
+    labels_file = d / "work" / "labels.json"
+    labels = json.loads(labels_file.read_text(encoding="utf-8")) if labels_file.exists() else {}
+    project = d.parent / "project.json"
+    roster = load_project(project).people if project.exists() else []
+    out: dict[str, int | None] = {}
+    for sp in speakers.speakers:
+        name = labels.get(sp.id) or label(sp.id, speakers)
+        out[name] = None if sp.unknown else avatars.face_for(name, roster)
+    return out
+
+
+def add_faces(body: str, d: Path) -> str:
+    """Puts a face before each bold name in the first table (the participants table of the summary)."""
+    start = body.find("<table>")
+    if start < 0 or not (d / "speakers.json").exists():
+        return body
+    end = body.find("</table>", start)
+    faces = _faces(d)
+
+    def face(m: re.Match) -> str:
+        name = htmllib.unescape(m.group(1))
+        if name not in faces:
+            return m.group(0)
+        i = faces[name]
+        img = ('<span class="face unknown">?</span>' if i is None
+               else f'<img class="face" alt="" src="{avatars.data_url(i)}">')
+        return f"<td>{img}<strong>{m.group(1)}</strong>"
+
+    table = re.sub(r"<td><strong>(.*?)</strong>", face, body[start:end])
+    return body[:start] + table + body[end:]
 
 
 def html_to_pdf(html: Path, pdf: Path) -> None:
@@ -60,6 +108,7 @@ def render(d: Path) -> None:
     for stem in ("summary", "transcript-clean"):
         html = (d if stem == "summary" else work) / f"{stem}.html"
         tmp = html.with_suffix(".html.tmp")
-        tmp.write_text(page((d / f"{stem}.md").read_text(encoding="utf-8")), encoding="utf-8")
+        src = (d / f"{stem}.md").read_text(encoding="utf-8")
+        tmp.write_text(page(src, d if stem == "summary" else None), encoding="utf-8")
         os.replace(tmp, html)
         html_to_pdf(html, d / f"{stem}.pdf")

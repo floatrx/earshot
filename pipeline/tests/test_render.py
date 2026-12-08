@@ -39,3 +39,39 @@ def test_screen_view_has_inner_padding_but_print_keeps_page_margins():
     css = render.page("# x")
     assert "@media screen {" in css and "padding: 22px 32px 40px" in css
     assert "@page { size: A4; margin: 16mm 14mm; }" in css
+
+
+SUMMARY = ("# Зустріч\n\n**Учасники:**\n\n| Хто | Роль |\n|---|---|\n| **Андрій** | власник запису |\n"
+           "| **Тарас** | PM |\n| **Спікер B** | невідомо |\n\n## Рішення\n\n| # | Що |\n|---|---|\n| 1 | **Тарас** |\n")
+
+
+def _face_src(i):
+    from earshot import avatars
+    return f'<img class="face" alt="" src="{avatars.data_url(i)}"><strong>'
+
+
+def test_participants_get_faces_unknown_get_question_mark(meeting_dir):
+    from earshot import avatars
+    html = render.page(SUMMARY, meeting_dir)
+    assert _face_src(avatars.index_for("Тарас")) + "Тарас</strong>" in html
+    assert _face_src(avatars.index_for("Андрій")) + "Андрій</strong>" in html
+    assert '<span class="face unknown">?</span><strong>Спікер B</strong>' in html
+    assert html.count('class="face') == 3          # the second table is left alone
+
+
+def test_face_follows_relabel(meeting_dir):
+    from earshot import avatars
+    (meeting_dir / "work").mkdir(exist_ok=True)
+    (meeting_dir / "work" / "labels.json").write_text('{"ME": "Андрій", "S1": "Олег", "S2": "Спікер B"}')
+    html = render.page(SUMMARY.replace("**Тарас**", "**Олег**"), meeting_dir)
+    assert _face_src(avatars.index_for("Олег")) + "Олег</strong>" in html
+
+
+def test_roster_avatar_overrides_hash(meeting_dir):
+    (meeting_dir.parent / "project.json").write_text(
+        '{"version": 1, "name": "P", "people": [{"name": "тарас", "avatar": 7}]}', encoding="utf-8")
+    assert _face_src(7) + "Тарас</strong>" in render.page(SUMMARY, meeting_dir)
+
+
+def test_page_without_meeting_has_no_faces():
+    assert 'class="face' not in render.page(SUMMARY)
