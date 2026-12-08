@@ -90,6 +90,19 @@ struct Speaker: Codable, Hashable, Identifiable {
     var samples: [Sample] = []
 
     var isUnknown: Bool { !confirmed && confidence < Self.unknownConfidence }
+
+    /// Writes `null` for missing name/role: the pipeline's strict loader requires every key.
+    func encode(to encoder: Encoder) throws {
+        var c = encoder.container(keyedBy: CodingKeys.self)
+        try c.encode(id, forKey: .id)
+        try c.encode(source, forKey: .source)
+        try c.encode(name, forKey: .name)
+        try c.encode(role, forKey: .role)
+        try c.encode(confidence, forKey: .confidence)
+        try c.encode(confirmed, forKey: .confirmed)
+        try c.encode(talkSeconds, forKey: .talkSeconds)
+        try c.encode(samples, forKey: .samples)
+    }
 }
 
 struct SpeakersFile: VersionedContract, Hashable {

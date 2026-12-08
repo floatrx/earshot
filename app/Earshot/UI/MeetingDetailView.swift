@@ -4,15 +4,17 @@ import WebKit
 struct MeetingDetailView: View {
     @Environment(AppModel.self) private var model
     let ref: MeetingRef
-    @State private var tab = Tab.summary
+    @AppStorage("detailTab") private var tab = Tab.summary
 
-    enum Tab: String, CaseIterable { case summary = "Вижимка", transcript = "Транскрипт", speakers = "Учасники" }
+    enum Tab: String, CaseIterable { case summary = "summary", transcript, speakers
+        var title: String { [.summary: "Вижимка", .transcript: "Транскрипт", .speakers: "Учасники"][self]! }
+    }
 
     var body: some View {
         VStack(spacing: 0) {
             header
             Picker("", selection: $tab) {
-                ForEach(Tab.allCases, id: \.self) { Text($0.rawValue).tag($0) }
+                ForEach(Tab.allCases, id: \.self) { Text($0.title).tag($0) }
             }
             .pickerStyle(.segmented).labelsHidden().padding(.horizontal, 16).padding(.bottom, 10)
             Divider()

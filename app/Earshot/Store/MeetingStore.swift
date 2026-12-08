@@ -98,3 +98,37 @@ extension MeetingRef {
         return st.unknownSpeakers > 0 ? .unknownSpeakers(st.unknownSpeakers) : .done
     }
 }
+
+/// The user's answer for one speaker in the naming UI.
+struct SpeakerChoice: Hashable {
+    var id: String
+    var name: String
+    var role: String?
+}
+
+enum Roles {
+    static let all = ["Розробник", "TL", "PM", "Дизайнер", "QA", "Аналітик", "Клієнт", "Інше"]
+}
+
+extension MeetingStore {
+    /// Marks the chosen speakers confirmed, teaches the project roster, and re-runs the text steps.
+    func confirmSpeakers(in dir: URL, _ choices: [SpeakerChoice], projects: ProjectStore,
+                         enqueue: (URL, String?) -> Void) throws {
+        let url = dir.appendingPathComponent("speakers.json")
+        var file = try ContractIO.load(SpeakersFile.self, from: url)
+        let project = try ContractIO.load(MeetingFile.self, from: dir.appendingPathComponent("meeting.json")).project
+        for choice in choices {
+            let name = choice.name.trimmingCharacters(in: .whitespacesAndNewlines)
+            guard !name.isEmpty, let i = file.speakers.firstIndex(where: { $0.id == choice.id }) else { continue }
+            file.speakers[i].name = name
+            file.speakers[i].role = choice.role
+            file.speakers[i].confidence = 1
+            file.speakers[i].confirmed = true
+            if project != ProjectStore.inbox {
+                try projects.addPerson(Person(name: name, role: choice.role), to: project)
+            }
+        }
+        try ContractIO.save(file, to: url)
+        enqueue(dir, "clean")
+    }
+}
