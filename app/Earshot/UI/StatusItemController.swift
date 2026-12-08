@@ -41,7 +41,7 @@ final class StatusItemController: NSObject {
         let title = recording ? " " + Duration.seconds(model.recorder.elapsed).formatted(.time(pattern: .minuteSecond)) : ""
         guard shown?.symbol != symbol || shown?.title != title, let button = item.button else { return }
         shown = (symbol, title)
-        let image = NSImage(systemSymbolName: symbol, accessibilityDescription: "earshot")
+        let image = NSImage(systemSymbolName: symbol, accessibilityDescription: "EarShot")
         if recording {
             button.image = image?.withSymbolConfiguration(.init(paletteColors: [.white, .systemRed]))
             button.image?.isTemplate = false
@@ -68,7 +68,7 @@ final class StatusItemController: NSObject {
             menu.addItem(action("Почати запис (\(lastProject))", #selector(startRecording)))
         }
         menu.addItem(.separator())
-        menu.addItem(action("Відкрити earshot", #selector(openWindow)))
+        menu.addItem(action("Відкрити EarShot", #selector(openWindow)))
         menu.addItem(action("Налаштування…", #selector(openSettings), key: ","))
         menu.addItem(.separator())
         menu.addItem(action("Вийти", #selector(quit), key: "q"))

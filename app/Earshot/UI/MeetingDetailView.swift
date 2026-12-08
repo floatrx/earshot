@@ -14,8 +14,8 @@ struct MeetingDetailView: View {
         return s.totalUSD > 0 ? s.totalUSD : nil
     }
 
-    enum Tab: String, CaseIterable { case summary = "summary", transcript, speakers
-        var title: String { [.summary: "Вижимка", .transcript: "Транскрипт", .speakers: "Учасники"][self]! }
+    enum Tab: String, CaseIterable { case summary = "summary", transcript, speakers, ask
+        var title: String { [.summary: "Вижимка", .transcript: "Транскрипт", .speakers: "Учасники", .ask: "Запитати"][self]! }
     }
 
     var body: some View {
@@ -26,6 +26,7 @@ struct MeetingDetailView: View {
             case .summary: summary
             case .transcript: transcript
             case .speakers: SpeakersView(ref: ref)
+            case .ask: ChatView(ref: ref)
             }
             Divider()
             footer

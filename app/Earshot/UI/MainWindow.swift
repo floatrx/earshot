@@ -98,7 +98,7 @@ struct MainWindow: View {
             ContentUnavailableView {
                 Label("Зустрічей ще нема", systemImage: "waveform")
             } description: {
-                Text("Натисни «Записати» вгорі — або earshot сам запропонує запис, коли почнеться дзвінок.")
+                Text("Натисни «Записати» вгорі — або EarShot сам запропонує запис, коли почнеться дзвінок.")
             }
         } else {
             List(meetings, selection: $meeting) { ref in
@@ -363,6 +363,12 @@ struct ProjectSwitcher: View {
                 }
                 Divider()
                 Button("Новий проєкт…") { newProject = true }
+                if project != ProjectStore.all {
+                    Button("Запитати про проєкт…") {
+                        UserDefaults.standard.set(ChatScope.project.rawValue, forKey: "chatScope")
+                        UserDefaults.standard.set(MeetingDetailView.Tab.ask.rawValue, forKey: "detailTab")
+                    }
+                }
                 if let current = project, current != ProjectStore.all, current != ProjectStore.inbox {
                     Button("Іконка й колір «\(current)»…") { styling = current }
                 }

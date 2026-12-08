@@ -1,8 +1,8 @@
-# earshot
+# EarShot
 
 **Record a call on your Mac. Get a transcript with names and a summary with tasks.**
 
-earshot is a free, open-source macOS menu-bar app. It records a call as two tracks, **your microphone** and **the
+EarShot is a free, open-source macOS menu-bar app. It records a call as two tracks, **your microphone** and **the
 call app's sound** (Zoom, Meet in a browser, Telegram, Slack, Teams, FaceTime…). After the call it:
 
 1. transcribes both tracks with speaker separation;
@@ -17,6 +17,8 @@ The app works in Ukrainian; the summaries are in Ukrainian too.
   (`claude -p`), so it costs nothing extra. Anthropic API and OpenAI are options.
 - 👥 **Names and faces.** Speakers get names, roles and a face (black-and-white Notionists set). A people directory
   keeps one face and role per person across all projects.
+- 💬 **Ask your calls.** «Запитати» answers questions about one call or a whole project, on your Claude or
+  ChatGPT subscription (`claude -p` / `codex exec`).
 - ✅ **Tasks, ready for an AI session.** Every summary has a «Задачі» section. «Скопіювати для AI» puts a prompt
   with the summary and transcript paths on the clipboard.
 - 📁 **Projects.** Calls are grouped by project. Rename a call, add a note, drag it to another project.
@@ -73,6 +75,22 @@ by more than half.
 
 **Known limit:** Safari calls are not detected, because Safari plays audio from WebKit helper processes. Record
 them manually.
+
+## Ask about a call or a project
+
+The «Запитати» tab answers questions with the Claude Code CLI (`claude -p`, your Claude subscription) or, if you
+pick it, the Codex CLI (`codex exec`, your ChatGPT subscription). Answers stream in and cite the moment, e.g.
+`[03:35]`.
+
+- **«Цей дзвінок»** sends this call's summary and full transcript.
+- **«Увесь проєкт»** sends the summaries of every call in the project. The model may open a full transcript, and
+  it can read only files in that project's folder.
+- Neither CLI can run commands or change files: Claude gets no tools (only Read in the project scope), and Codex
+  runs in a read-only sandbox.
+- The history is kept per call (`work/chat.json`) and per project (`chat.json`). «Очистити» removes it.
+
+From the terminal: `echo "Які задачі на мені?" | uv run earshot-ask --meeting "<meeting dir>"` (or `--project`,
+`--provider codex`).
 
 ## Costs
 

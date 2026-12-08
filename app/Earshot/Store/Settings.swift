@@ -58,6 +58,7 @@ final class AppSettings {
     var pipelineDir: URL { didSet { defaults.set(pipelineDir.path, forKey: "pipelineDir") } }
     var provider: LLMProvider { didSet { defaults.set(provider.rawValue, forKey: "llmProvider") } }
     var layout: WindowLayout { didSet { defaults.set(layout.rawValue, forKey: "windowLayout") } }
+    var chatProvider: ChatProvider { didSet { defaults.set(chatProvider.rawValue, forKey: "chatProvider") } }
     /// Text size of the summary, transcript and quotes, 0.8…1.6 (the slider in Settings).
     var textScale: Double { didSet { defaults.set(textScale, forKey: "textScale") } }
     var dockIcon: DockIcon {
@@ -78,6 +79,7 @@ final class AppSettings {
         pipelineDir = defaults.string(forKey: "pipelineDir").map(URL.init(fileURLWithPath:)) ?? Self.defaultPipelineDir()
         provider = LLMProvider(rawValue: defaults.string(forKey: "llmProvider") ?? "") ?? .auto
         layout = WindowLayout(rawValue: defaults.string(forKey: "windowLayout") ?? "") ?? .compact
+        chatProvider = ChatProvider(rawValue: defaults.string(forKey: "chatProvider") ?? "") ?? .claude
         let scale = defaults.double(forKey: "textScale")
         textScale = scale > 0 ? min(1.6, max(0.8, scale)) : 1.0
         dockIcon = DockIcon(rawValue: defaults.string(forKey: "dockIcon") ?? "") ?? .whileWindowOpen

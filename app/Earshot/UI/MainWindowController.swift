@@ -48,7 +48,7 @@ final class MainWindowController: NSObject, NSWindowDelegate {
         let host = NSHostingController(rootView: MainWindow().environment(model))
         host.sceneBridgingOptions = [.toolbars, .title]
         let window = NSWindow(contentViewController: host)
-        window.title = "earshot"
+        window.title = "EarShot"
         window.identifier = NSUserInterfaceItemIdentifier("main")
         window.styleMask = [.titled, .closable, .miniaturizable, .resizable, .fullSizeContentView]
         window.toolbarStyle = .unified
@@ -72,7 +72,7 @@ final class SettingsWindowController {
     func show() {
         let window = self.window ?? {
             let w = NSWindow(contentViewController: NSHostingController(rootView: SettingsView().environment(model)))
-            w.title = "Налаштування earshot"
+            w.title = "Налаштування EarShot"
             w.styleMask = [.titled, .closable]
             w.isReleasedWhenClosed = false
             w.center()

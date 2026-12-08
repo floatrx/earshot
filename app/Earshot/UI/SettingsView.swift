@@ -50,6 +50,9 @@ private struct GeneralTab: View {
             Picker("Розкладка вікна", selection: $settings.layout) {
                 ForEach(WindowLayout.allCases) { Text($0.title).tag($0) }
             }
+            Picker("Модель для чату «Запитати»", selection: $settings.chatProvider) {
+                ForEach(ChatProvider.allCases) { Text($0 == .claude ? "Claude (claude -p)" : "Codex (codex exec)").tag($0) }
+            }
             Picker("Модель для вижимки", selection: $settings.provider) {
                 ForEach(LLMProvider.allCases) { Text($0.title).tag($0) }
             }
@@ -93,7 +96,7 @@ private struct KeysTab: View {
                    hint: "Потрібен, лише якщо вижимку робить Anthropic API.")
             Text("Ключі зберігаються в Keychain і передаються пайплайну через змінні оточення.")
                 .font(.caption).foregroundStyle(.secondary)
-            Section("Витрати цього місяця (оцінка earshot)") {
+            Section("Витрати цього місяця (оцінка EarShot)") {
                 LabeledContent("Розшифровка") {
                     Text("\(Int(usage.transcribeMinutes.rounded())) хв · \(Money.usd(usage.transcribeUSD))").monospacedDigit()
                 }
