@@ -99,4 +99,10 @@ final class ContractsTests: XCTestCase {
         s.talkSeconds = 30
         XCTAssertTrue(s.isUnknown)
     }
+
+    func testEnvFileKeyParsing() {
+        let text = "# comment\nexport OPENAI_API_KEY=\"sk-test-1\"\nOTHER=1\n"
+        XCTAssertEqual(EnvFile.value("OPENAI_API_KEY", in: text), "sk-test-1")
+        XCTAssertNil(EnvFile.value("MISSING", in: text))
+    }
 }

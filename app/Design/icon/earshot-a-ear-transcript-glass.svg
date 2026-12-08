@@ -1,0 +1,56 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 512 512" fill="none">
+  <defs>
+    <!-- Back layer: solid, saturated color source -->
+    <linearGradient id="backFill" x1="56" y1="56" x2="456" y2="456" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#9B7BFF"/>
+      <stop offset="1" stop-color="#5B3FE0"/>
+    </linearGradient>
+
+    <!-- Front layer: frost tint, rim and sheen -->
+    <linearGradient id="frost" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#FFFFFF" stop-opacity="0.30"/>
+      <stop offset="0.6" stop-color="#E4E6EC" stop-opacity="0.26"/>
+      <stop offset="1" stop-color="#8E94A0" stop-opacity="0.55"/>
+    </linearGradient>
+    <linearGradient id="sheen" x1="0" y1="0" x2="0" y2="0.35">
+      <stop offset="0" stop-color="#FFFFFF" stop-opacity="0.28"/>
+      <stop offset="1" stop-color="#FFFFFF" stop-opacity="0"/>
+    </linearGradient>
+    <linearGradient id="rim" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#FFFFFF" stop-opacity="0.75"/>
+      <stop offset="0.5" stop-color="#FFFFFF" stop-opacity="0.15"/>
+      <stop offset="1" stop-color="#FFFFFF" stop-opacity="0.5"/>
+    </linearGradient>
+
+    <!-- Simulated backdrop blur -->
+    <filter id="backdropBlur" x="-30%" y="-30%" width="160%" height="160%">
+      <feGaussianBlur stdDeviation="3"/>
+    </filter>
+    <!-- userSpaceOnUse: an objectBoundingBox region is empty for a straight line (zero width) -->
+    <filter id="glyphShadow" filterUnits="userSpaceOnUse" x="0" y="0" width="512" height="512">
+      <feDropShadow dx="0" dy="3" stdDeviation="4" flood-color="#2A1680" flood-opacity="0.25"/>
+    </filter>
+
+    <path id="backShape" d="M80 198C80 102 152 36 238 36C322 36 380 104 380 188C380 252 348 286 316 316C286 344 278 368 270 396C260 432 230 450 192 450C152 450 126 424 124 388C120 314 80 284 80 198Z"/>
+    <g id="backLayer">
+      <use href="#backShape" fill="url(#backFill)"/>
+<path d="M162 210C162 144 198 104 242 104C286 104 320 140 320 186C320 230 288 250 274 278M210 228C210 196 228 178 248 178" stroke="#FFFFFF" stroke-linecap="round" stroke-linejoin="round" fill="none" stroke-width="24"/>
+    </g>
+    <path id="frontShape" d="M292 262H412A56 56 0 0 1 468 318V480Q468 496 450 482L424 452H292A56 56 0 0 1 236 396V318A56 56 0 0 1 292 262Z"/>
+    <clipPath id="frontClip"><use href="#frontShape"/></clipPath>
+  </defs>
+
+  <!-- 1. Back layer -->
+  <use href="#backLayer"/>
+
+  <!-- 2. Front glass: blurred copy of the back layer, clipped to the front shape -->
+  <g clip-path="url(#frontClip)">
+    <g filter="url(#backdropBlur)"><g transform="translate(352.0 379.0) scale(1.05) translate(-352.0 -379.0)"><use href="#backLayer"/></g></g>
+  </g>
+  <use href="#frontShape" fill="url(#frost)"/>
+  <use href="#frontShape" fill="url(#sheen)"/>
+  <use href="#frontShape" stroke="url(#rim)" stroke-width="2"/>
+
+  <!-- 3. Content -->
+<g filter="url(#glyphShadow)"><path d="M284 324H420M284 374H386" stroke="#FFFFFF" stroke-linecap="round" stroke-linejoin="round" fill="none" stroke-width="24"/></g>
+</svg>

@@ -53,6 +53,7 @@ final class AppModel {
         refreshInterrupted()
         // A unit-test host or a demo launch must never process the user's meetings.
         if ProcessInfo.processInfo.environment["XCTestConfigurationFilePath"] == nil, !Self.launchFlags.demo {
+            settings.importKeysFromSecretFiles()
             runner.resumeUnfinished()
             startCallDetection()
         }

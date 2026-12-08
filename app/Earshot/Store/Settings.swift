@@ -62,6 +62,17 @@ final class AppSettings {
         Bundle.main.resourceURL.map { pipelineDir.path.hasPrefix($0.path) } ?? false
     }
 
+    /// One-time import of keys from ~/.config/secrets/*.env (the owner's CLI setup) when the Keychain has none.
+    func importKeysFromSecretFiles() {
+        let dir = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent(".config/secrets")
+        for key in SecretKey.allCases where !savedKeys.contains(key) {
+            let file = dir.appendingPathComponent("\(key.rawValue).env")
+            guard let text = try? String(contentsOf: file, encoding: .utf8),
+                  let value = EnvFile.value(key.envName, in: text) else { continue }
+            try? saveKey(key, value)
+        }
+    }
+
     func saveKey(_ key: SecretKey, _ value: String) throws {
         let trimmed = value.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty else { return }
@@ -89,6 +100,21 @@ final class AppSettings {
             if let value = Keychain.app.read(key.rawValue) { env[key.envName] = value }
         }
         return env
+    }
+}
+
+/// KEY=VALUE files such as ~/.config/secrets/openai.env (comments, `export ` and quotes allowed).
+enum EnvFile {
+    static func value(_ key: String, in text: String) -> String? {
+        for raw in text.split(whereSeparator: \.isNewline) {
+            var line = raw.trimmingCharacters(in: .whitespaces)
+            if line.hasPrefix("#") { continue }
+            if line.hasPrefix("export ") { line.removeFirst(7) }
+            guard let eq = line.firstIndex(of: "="), line[..<eq].trimmingCharacters(in: .whitespaces) == key else { continue }
+            let value = line[line.index(after: eq)...].trimmingCharacters(in: CharacterSet(charactersIn: " \"'"))
+            return value.isEmpty ? nil : value
+        }
+        return nil
     }
 }
 
