@@ -41,3 +41,18 @@ final class AvatarsTests: XCTestCase {
         XCTAssertEqual(faces.map(\.name), ["Андрій", "Тарас"])
     }
 }
+
+@MainActor
+final class SetAvatarTests: XCTestCase {
+    func testPickThenResetToTheNameFace() throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent("earshot-pick-\(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: root) }
+        let projects = ProjectStore(root: root)
+        try projects.create(name: "Acme")
+        try projects.setAvatar(12, for: " Andrew", in: "Acme")
+        XCTAssertEqual(Avatars.face(for: "andrew", roster: projects.project(named: "Acme")!.file!.people), 12)
+        try projects.setAvatar(nil, for: "Andrew", in: "Acme")
+        XCTAssertEqual(Avatars.face(for: "Andrew", roster: projects.project(named: "Acme")!.file!.people),
+                       Avatars.index(for: "Andrew"))
+    }
+}

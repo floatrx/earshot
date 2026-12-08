@@ -64,12 +64,17 @@ final class ProjectStore {
 
     /// «Інше обличчя»: the next face for this person, remembered in the project roster.
     func cycleAvatar(for name: String, in projectName: String, current: Int) throws {
-        let next = (current + 1) % Avatars.count
+        try setAvatar((current + 1) % Avatars.count, for: name, in: projectName)
+    }
+
+    /// The face chosen for a person in this project; nil goes back to the face from the name.
+    func setAvatar(_ index: Int?, for name: String, in projectName: String) throws {
+        let key = Avatars.key(name)
         try update(projectName) { file in
-            if let i = file.people.firstIndex(where: { $0.id == name.lowercased() }) {
-                file.people[i].avatar = next
-            } else {
-                file.people.append(Person(name: name, role: nil, avatar: next))
+            if let i = file.people.firstIndex(where: { Avatars.key($0.name) == key }) {
+                file.people[i].avatar = index
+            } else if let index {
+                file.people.append(Person(name: name.trimmingCharacters(in: .whitespaces), role: nil, avatar: index))
             }
         }
     }

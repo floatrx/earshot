@@ -39,7 +39,10 @@ struct SpeakersView: View {
         file = try? ContractIO.load(SpeakersFile.self, from: ref.url.appendingPathComponent("speakers.json"))
         choices = [:]
         typing = []
+        // A face chosen for the owner puts them in the roster; they are never a candidate for another speaker.
+        let owner = file?.speakers.first { $0.id == "ME" }?.name.map(Avatars.key)
         known = model.meetings.knownPeople(in: ref.meeting?.project ?? "", projects: model.projects)
+            .filter { Avatars.key($0.name) != owner }
     }
 
     private func meRow(_ s: Speaker) -> some View {
@@ -53,13 +56,20 @@ struct SpeakersView: View {
     private func faceView(_ s: Speaker) -> some View {
         let name = s.isUnknown ? nil : s.name?.nonEmpty
         let index = name.map { Avatars.face(for: $0, roster: roster) }
-        return FaceView(face: Face(name: name ?? "Невідомий", index: index), size: 40)
-            .contextMenu {
-                if let name, let index {
-                    Button("Інше обличчя") { nextFace(name, current: index) }
-                }
+        return FaceButton(face: Face(name: name ?? "Невідомий", index: index)) { picked in
+            guard let name else { return }
+            do {
+                try model.projects.setAvatar(picked, for: name, in: ref.meeting?.project ?? ProjectStore.inbox)
+                faceVersion += 1
+            } catch {
+                self.error = "Не вдалося зберегти обличчя."
             }
-            .onTapGesture(count: 2) { if let name, let index { nextFace(name, current: index) } }
+        }
+        .contextMenu {
+            if let name, let index {
+                Button("Інше обличчя") { nextFace(name, current: index) }
+            }
+        }
     }
 
     private var roster: [Person] { model.meetings.roster(of: ref.meeting?.project ?? "") }
@@ -217,5 +227,56 @@ final class SamplePlayer {
         player?.stop()
         player = nil
         playing = nil
+    }
+}
+
+/// A face that opens a grid of all faces on click; unknown speakers («?») are not clickable.
+struct FaceButton: View {
+    let face: Face
+    /// nil → back to the face from the name.
+    let pick: (Int?) -> Void
+    @State private var open = false
+
+    var body: some View {
+        if let current = face.index {
+            Button { open = true } label: { FaceView(face: face, size: 40) }
+                .buttonStyle(.plain)
+                .help("Змінити обличчя")
+                .popover(isPresented: $open, arrowEdge: .bottom) {
+                    FacePicker(name: face.name, current: current) { picked in
+                        pick(picked)
+                        open = false
+                    }
+                }
+        } else {
+            FaceView(face: face, size: 40)
+        }
+    }
+}
+
+struct FacePicker: View {
+    let name: String
+    let current: Int
+    let pick: (Int?) -> Void
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Text("Обличчя для «\(name)»").font(.headline)
+            LazyVGrid(columns: Array(repeating: GridItem(.fixed(40), spacing: 6), count: 8), spacing: 6) {
+                ForEach(0..<Avatars.count, id: \.self) { i in
+                    Button { pick(i) } label: {
+                        FaceView(face: Face(name: name, index: i), size: 40)
+                            .overlay(Circle().stroke(Color.accentColor, lineWidth: i == current ? 3 : 0))
+                    }
+                    .buttonStyle(.plain)
+                }
+            }
+            HStack {
+                Button("Як з імені") { pick(nil) }
+                Spacer()
+                Text("Запам'ятаю для цього проєкту").font(.caption).foregroundStyle(.secondary)
+            }
+        }
+        .padding(14)
     }
 }
