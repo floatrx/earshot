@@ -14,6 +14,13 @@ enum LLMProvider: String, CaseIterable, Identifiable {
     }
 }
 
+/// The main window's layout: compact (the project picker sits above the list) or classic (a projects column).
+enum WindowLayout: String, CaseIterable, Identifiable {
+    case compact, classic
+    var id: String { rawValue }
+    var title: String { self == .compact ? "Компактна — проєкт у меню над списком" : "Класична — колонка проєктів" }
+}
+
 enum SecretKey: String, CaseIterable {
     case openai, anthropic
     var envName: String { self == .openai ? "OPENAI_API_KEY" : "ANTHROPIC_API_KEY" }
@@ -28,6 +35,7 @@ final class AppSettings {
     var meetingsRoot: URL { didSet { defaults.set(meetingsRoot.path, forKey: "meetingsRoot") } }
     var pipelineDir: URL { didSet { defaults.set(pipelineDir.path, forKey: "pipelineDir") } }
     var provider: LLMProvider { didSet { defaults.set(provider.rawValue, forKey: "llmProvider") } }
+    var layout: WindowLayout { didSet { defaults.set(layout.rawValue, forKey: "windowLayout") } }
     private(set) var savedKeys: Set<SecretKey> = []
 
     init(defaults: UserDefaults = .standard) {
@@ -37,6 +45,7 @@ final class AppSettings {
             ?? FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("Meetings")
         pipelineDir = defaults.string(forKey: "pipelineDir").map(URL.init(fileURLWithPath:)) ?? Self.defaultPipelineDir()
         provider = LLMProvider(rawValue: defaults.string(forKey: "llmProvider") ?? "") ?? .auto
+        layout = WindowLayout(rawValue: defaults.string(forKey: "windowLayout") ?? "") ?? .compact
         savedKeys = Set(SecretKey.allCases.filter { Keychain.app.read($0.rawValue) != nil })
     }
 

@@ -35,6 +35,9 @@ private struct GeneralTab: View {
                     Button("Змінити…") { pick(\.pipelineDir) }
                 }
             }
+            Picker("Розкладка вікна", selection: $settings.layout) {
+                ForEach(WindowLayout.allCases) { Text($0.title).tag($0) }
+            }
             Picker("Модель для вижимки", selection: $settings.provider) {
                 ForEach(LLMProvider.allCases) { Text($0.title).tag($0) }
             }

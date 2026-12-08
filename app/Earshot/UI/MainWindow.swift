@@ -9,29 +9,49 @@ struct MainWindow: View {
     @State private var styling: String?
 
     var body: some View {
-        NavigationSplitView {
-            sidebar
-        } content: {
-            list
-        } detail: {
-            Group {
-                if let ref = meetings.first(where: { $0.url == meeting }) {
-                    MeetingDetailView(ref: ref)
-                } else {
-                    ContentUnavailableView("Обери зустріч", systemImage: "text.bubble",
-                                           description: Text("Тут з'являться вижимка, транскрипт і учасники."))
+        Group {
+            if model.settings.layout == .classic {
+                NavigationSplitView {
+                    sidebar
+                } content: {
+                    list
+                } detail: {
+                    detail
+                }
+            } else {
+                NavigationSplitView {
+                    list.safeAreaInset(edge: .top, spacing: 0) { ProjectSwitcher(project: $project, newProject: $newProject,
+                                                                                 styling: $styling) }
+                } detail: {
+                    detail
                 }
             }
-            // In the detail column, so «Записати» lands at the trailing end, after the tabs.
-            .toolbar { RecordToolbar(model: model) }
         }
-        .frame(minWidth: 960, minHeight: 600)
+        .sheet(item: $styling) { name in ProjectLookSheet(project: name) }
+        .alert("Не перемістилось", isPresented: Binding(get: { model.moveError != nil },
+                                                        set: { if !$0 { model.moveError = nil } })) {
+            Button("OK") { model.moveError = nil }
+        } message: { Text(model.moveError ?? "") }
+        .frame(minWidth: 860, minHeight: 600)
         .task(id: project) { [project] in await poll(project) }
         .onAppear {
             model.projects.reload()
             if project == nil { project = model.projects.projects.first?.name ?? ProjectStore.inbox }
         }
         .sheet(isPresented: $newProject) { NewProjectSheet { project = $0 } }
+    }
+
+    private var detail: some View {
+        Group {
+            if let ref = meetings.first(where: { $0.url == meeting }) {
+                MeetingDetailView(ref: ref)
+            } else {
+                ContentUnavailableView("Обери зустріч", systemImage: "text.bubble",
+                                       description: Text("Тут з'являться вижимка, транскрипт і учасники."))
+            }
+        }
+        // In the detail column, so «Записати» lands at the trailing end, after the tabs.
+        .toolbar { RecordToolbar(model: model) }
     }
 
     private var sidebar: some View {
@@ -51,11 +71,6 @@ struct MainWindow: View {
                     .tag(ProjectStore.inbox)
             }
         }
-        .sheet(item: $styling) { name in ProjectLookSheet(project: name) }
-        .alert("Не перемістилось", isPresented: Binding(get: { model.moveError != nil },
-                                                        set: { if !$0 { model.moveError = nil } })) {
-            Button("OK") { model.moveError = nil }
-        } message: { Text(model.moveError ?? "") }
         .safeAreaInset(edge: .bottom) {
             Button { newProject = true } label: { Label("Новий проєкт", systemImage: "plus") }
                 .buttonStyle(.borderless).padding(10).frame(maxWidth: .infinity, alignment: .leading)
@@ -87,7 +102,7 @@ struct MainWindow: View {
             }
         } else {
             List(meetings, selection: $meeting) { ref in
-                MeetingRow(ref: ref).tag(ref.url)
+                MeetingRow(ref: ref, showProject: project == ProjectStore.all).tag(ref.url)
             }
         }
     }
@@ -97,7 +112,9 @@ struct MainWindow: View {
     private func poll(_ project: String?) async {
         while !Task.isCancelled {
             if let project {
-                let fresh = model.meetings.meetings(in: project)
+                let fresh = project == ProjectStore.all
+                    ? model.projects.projects.flatMap { model.meetings.meetings(in: $0.name) }.sorted { $0.startedAt > $1.startedAt }
+                    : model.meetings.meetings(in: project)
                 if fresh != meetings { meetings = fresh }   // no re-render when nothing changed
                 if meeting == nil || !meetings.contains(where: { $0.url == meeting }) { meeting = meetings.first?.url }
             }
@@ -109,10 +126,14 @@ struct MainWindow: View {
 struct MeetingRow: View {
     @Environment(AppModel.self) private var model
     let ref: MeetingRef
+    var showProject = false
 
     var body: some View {
         VStack(alignment: .leading, spacing: 4) {
             Text(ref.title).font(.body.weight(.medium)).lineLimit(1)
+            if showProject, let p = ref.meeting?.project {
+                Text(p).font(.caption).foregroundStyle(.tertiary)
+            }
             if let subtitle = ref.subtitle {
                 Text(subtitle).font(.callout).foregroundStyle(.secondary).lineLimit(2)
             }
@@ -321,4 +342,51 @@ struct ProjectLookSheet: View {
             color = file?.color
         }
     }
+}
+
+/// The compact layout's project picker, above the meeting list: icon, name and count; «Усі» shows every call.
+struct ProjectSwitcher: View {
+    @Environment(AppModel.self) private var model
+    @Binding var project: String?
+    @Binding var newProject: Bool
+    @Binding var styling: String?
+
+    var body: some View {
+        HStack(spacing: 8) {
+            Menu {
+                Button { project = ProjectStore.all } label: { Label("Усі проєкти", systemImage: "square.stack") }
+                Divider()
+                ForEach(model.projects.projects) { p in
+                    Button { project = p.name } label: {
+                        Label("\(p.name)  \(p.meetingCount)", systemImage: icon(p))
+                    }
+                }
+                Divider()
+                Button("Новий проєкт…") { newProject = true }
+                if let current = project, current != ProjectStore.all, current != ProjectStore.inbox {
+                    Button("Іконка й колір «\(current)»…") { styling = current }
+                }
+            } label: {
+                Label(currentName, systemImage: currentIcon).font(.headline)
+            }
+            .menuStyle(.borderlessButton).fixedSize()
+            .help("Обрати проєкт")
+            Spacer()
+            Text("\(count)").font(.callout).foregroundStyle(.secondary).monospacedDigit()
+        }
+        .padding(.horizontal, 14).padding(.vertical, 10)
+        .background(.bar)
+        .overlay(alignment: .bottom) { Divider() }
+    }
+
+    private var current: Project? { model.projects.project(named: project ?? "") }
+    private var currentName: String { project == ProjectStore.all ? "Усі проєкти" : (project ?? ProjectStore.inbox) }
+    private var currentIcon: String {
+        project == ProjectStore.all ? "square.stack" : current.map(icon) ?? "tray"
+    }
+    private var count: Int {
+        project == ProjectStore.all ? model.projects.projects.reduce(0) { $0 + $1.meetingCount } : current?.meetingCount ?? 0
+    }
+
+    private func icon(_ p: Project) -> String { p.isInbox ? "tray" : p.file?.icon ?? "folder" }
 }
