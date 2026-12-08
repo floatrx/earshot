@@ -16,6 +16,8 @@ final class ProjectStore {
     nonisolated static let inbox = "Inbox"
     /// The compact layout's «Усі» entry: every project's calls in one list.
     nonisolated static let all = "\u{0}all"
+    /// The archive view: calls moved to `<root>/.archive/<Project>/`.
+    nonisolated static let archive = "\u{0}archive"
     var root: URL { didSet { reload() } }
     private(set) var projects: [Project] = []
 

@@ -70,6 +70,9 @@ The build is signed **ad-hoc**, so no Apple developer account is needed. To sign
   on the call («Розпізнавання 1/2»). Network errors are retried after 1, 5, 15 and 60 minutes.
 - **Speakers:** open «Учасники», press ▶ to hear a phrase, pick the person and the role, then
   «Зберегти і оновити PDF». Renaming relabels the texts; nothing is transcribed again.
+- **Archive or delete:** a call's menu (right-click, or ⋯ in its header) has «Архівувати» and «Видалити назавжди».
+  Archived calls leave every list; open them from «Архів» in the project menu and «Відновити» puts one back.
+  «Видалити назавжди» asks first, then removes the folder for good (not to the Trash).
 - **The app quit mid-call?** On the next start «Запис перервано» offers «Обробити те, що є».
 
 Without headphones the mic also hears the other side. The pipeline drops mic phrases that overlap the call audio

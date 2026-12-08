@@ -28,7 +28,7 @@ struct MainWindow: View {
             }
         }
         .sheet(item: $styling) { name in ProjectLookSheet(project: name) }
-        .alert("Не перемістилось", isPresented: Binding(get: { model.moveError != nil },
+        .alert("Не вдалося", isPresented: Binding(get: { model.moveError != nil },
                                                         set: { if !$0 { model.moveError = nil } })) {
             Button("OK") { model.moveError = nil }
         } message: { Text(model.moveError ?? "") }
@@ -69,6 +69,7 @@ struct MainWindow: View {
                 ProjectRow(name: ProjectStore.inbox, icon: "tray", color: nil, count: inbox?.meetingCount ?? 0,
                            onDrop: { drop($0, on: ProjectStore.inbox) })
                     .tag(ProjectStore.inbox)
+                Label("Архів", systemImage: "archivebox").badge(model.meetings.archived().count).tag(ProjectStore.archive)
             }
         }
         .safeAreaInset(edge: .bottom) {
@@ -94,7 +95,10 @@ struct MainWindow: View {
     }
 
     @ViewBuilder private var meetingList: some View {
-        if meetings.isEmpty {
+        if meetings.isEmpty && project == ProjectStore.archive {
+            ContentUnavailableView("Архів порожній", systemImage: "archivebox",
+                                   description: Text("Архівуй запис через його меню — він зникне зі списків, але його можна відновити."))
+        } else if meetings.isEmpty {
             ContentUnavailableView {
                 Label("Зустрічей ще нема", systemImage: "waveform")
             } description: {
@@ -102,7 +106,7 @@ struct MainWindow: View {
             }
         } else {
             List(meetings, selection: $meeting) { ref in
-                MeetingRow(ref: ref, showProject: project == ProjectStore.all).tag(ref.url)
+                MeetingRow(ref: ref, showProject: project == ProjectStore.all || project == ProjectStore.archive).tag(ref.url)
             }
         }
     }
@@ -114,6 +118,7 @@ struct MainWindow: View {
             if let project {
                 let fresh = project == ProjectStore.all
                     ? model.projects.projects.flatMap { model.meetings.meetings(in: $0.name) }.sorted { $0.startedAt > $1.startedAt }
+                    : project == ProjectStore.archive ? model.meetings.archived()
                     : model.meetings.meetings(in: project)
                 if fresh != meetings { meetings = fresh }   // no re-render when nothing changed
                 if meeting == nil || !meetings.contains(where: { $0.url == meeting }) { meeting = meetings.first?.url }
@@ -148,17 +153,26 @@ struct MeetingRow: View {
         .padding(.vertical, 12).padding(.horizontal, 8)
         .draggable(ref.url)
         .contextMenu {
-            Button("Перейменувати…") { renaming = true }
-            Menu("Перемістити в") {
-                ForEach(model.projects.projects.filter { $0.name != ref.meeting?.project }) { p in
-                    Button(p.name) { model.moveMeeting(ref.url, to: p.name) }
+            if model.meetings.isArchived(ref.url) {
+                Button("Відновити") { model.restoreMeeting(ref.url) }
+            } else {
+                Button("Перейменувати…") { renaming = true }
+                Menu("Перемістити в") {
+                    ForEach(model.projects.projects.filter { $0.name != ref.meeting?.project }) { p in
+                        Button(p.name) { model.moveMeeting(ref.url, to: p.name) }
+                    }
                 }
+                Button("Архівувати") { model.archiveMeeting(ref.url) }
             }
+            Divider()
+            Button("Видалити назавжди…", role: .destructive) { deleting = true }
         }
+        .deleteConfirmation(isPresented: $deleting, ref: ref)
         .sheet(isPresented: $renaming) { RenameMeetingSheet(ref: ref) }
     }
 
     @State private var renaming = false
+    @State private var deleting = false
 }
 
 /// The user's title and note for a call. Blank title → the recognised topic shows again.
@@ -362,8 +376,12 @@ struct ProjectSwitcher: View {
                     }
                 }
                 Divider()
+                Button { project = ProjectStore.archive } label: {
+                    Label("Архів  \(model.meetings.archived().count)", systemImage: "archivebox")
+                }
+                Divider()
                 Button("Новий проєкт…") { newProject = true }
-                if project != ProjectStore.all {
+                if project != ProjectStore.all, project != ProjectStore.archive {
                     Button("Запитати про проєкт…") {
                         UserDefaults.standard.set(ChatScope.project.rawValue, forKey: "chatScope")
                         UserDefaults.standard.set(MeetingDetailView.Tab.ask.rawValue, forKey: "detailTab")
@@ -386,13 +404,39 @@ struct ProjectSwitcher: View {
     }
 
     private var current: Project? { model.projects.project(named: project ?? "") }
-    private var currentName: String { project == ProjectStore.all ? "Усі проєкти" : (project ?? ProjectStore.inbox) }
+    private var currentName: String {
+        project == ProjectStore.all ? "Усі проєкти" : project == ProjectStore.archive ? "Архів" : (project ?? ProjectStore.inbox)
+    }
     private var currentIcon: String {
-        project == ProjectStore.all ? "square.stack" : current.map(icon) ?? "tray"
+        project == ProjectStore.all ? "square.stack" : project == ProjectStore.archive ? "archivebox" : current.map(icon) ?? "tray"
     }
     private var count: Int {
-        project == ProjectStore.all ? model.projects.projects.reduce(0) { $0 + $1.meetingCount } : current?.meetingCount ?? 0
+        if project == ProjectStore.archive { return model.meetings.archived().count }
+        return project == ProjectStore.all ? model.projects.projects.reduce(0) { $0 + $1.meetingCount } : current?.meetingCount ?? 0
     }
 
     private func icon(_ p: Project) -> String { p.isInbox ? "tray" : p.file?.icon ?? "folder" }
+}
+
+extension View {
+    /// «Видалити назавжди?» — the folder is removed, not moved to the Trash.
+    func deleteConfirmation(isPresented: Binding<Bool>, ref: MeetingRef) -> some View {
+        modifier(DeleteConfirmation(isPresented: isPresented, ref: ref))
+    }
+}
+
+private struct DeleteConfirmation: ViewModifier {
+    @Environment(AppModel.self) private var model
+    @Binding var isPresented: Bool
+    let ref: MeetingRef
+
+    func body(content: Content) -> some View {
+        content.confirmationDialog("Видалити «\(ref.subtitle ?? ref.title)» назавжди?", isPresented: $isPresented,
+                                   titleVisibility: .visible) {
+            Button("Видалити назавжди", role: .destructive) { model.deleteMeeting(ref.url) }
+            Button("Скасувати", role: .cancel) {}
+        } message: {
+            Text("Аудіо, транскрипт, вижимка й чат цього дзвінка зникнуть без можливості відновлення. Щоб просто прибрати його зі списку, архівуй.")
+        }
+    }
 }

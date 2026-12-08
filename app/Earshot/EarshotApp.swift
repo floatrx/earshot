@@ -140,6 +140,31 @@ final class AppModel {
         projects.reload()
     }
 
+    /// Archive, restore or delete a call; refused while it is recorded, processed or queued.
+    @discardableResult
+    func archiveMeeting(_ url: URL) -> Bool { change(url) { _ = try meetings.archive(url) } }
+    @discardableResult
+    func restoreMeeting(_ url: URL) -> Bool { change(url) { _ = try meetings.restore(url) } }
+    @discardableResult
+    func deleteMeeting(_ url: URL) -> Bool { change(url) { try meetings.deletePermanently(url) } }
+
+    private func change(_ url: URL, _ action: () throws -> Void) -> Bool {
+        moveError = nil
+        if recorder.active?.dir == url || runner.current == url || runner.queue.contains(where: { $0.dir == url }) {
+            moveError = "Запис ще пишеться або обробляється — спробуй, коли обробка завершиться."
+            return false
+        }
+        do {
+            try action()
+            projects.reload()
+            refreshInterrupted()
+            return true
+        } catch {
+            moveError = "Не вдалося: \(error.localizedDescription)"
+            return false
+        }
+    }
+
     /// Moves a call to another project. Returns the new folder, or nil (with `moveError` set) when the
     /// call is being recorded, processed or waits in the queue: the pipeline holds its path.
     @discardableResult

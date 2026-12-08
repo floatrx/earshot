@@ -102,6 +102,59 @@ final class MeetingStore {
         return dest
     }
 
+    /// `<root>/.archive`: hidden, so projects, scans and the pipeline never see archived calls.
+    var archiveRoot: URL { root.appendingPathComponent(".archive") }
+
+    /// Every archived call, newest first.
+    func archived() -> [MeetingRef] {
+        let fm = FileManager.default
+        let projects = (try? fm.contentsOfDirectory(at: archiveRoot, includingPropertiesForKeys: nil,
+                                                    options: .skipsHiddenFiles)) ?? []
+        return projects.flatMap { p in
+            ((try? fm.contentsOfDirectory(at: p, includingPropertiesForKeys: nil, options: .skipsHiddenFiles)) ?? [])
+                .compactMap { load($0) }
+        }
+        .sorted { $0.startedAt > $1.startedAt }
+    }
+
+    func isArchived(_ url: URL) -> Bool {
+        url.standardizedFileURL.path.hasPrefix(archiveRoot.standardizedFileURL.path + "/")
+    }
+
+    /// Moves a call into the archive under its project's name.
+    @discardableResult
+    func archive(_ url: URL) throws -> URL {
+        let project = (try? ContractIO.load(MeetingFile.self, from: url.appendingPathComponent("meeting.json")))?.project
+            ?? url.deletingLastPathComponent().lastPathComponent
+        return try place(url, in: archiveRoot.appendingPathComponent(project))
+    }
+
+    /// Back from the archive into its project (recreated if it is gone).
+    @discardableResult
+    func restore(_ url: URL) throws -> URL {
+        let project = (try? ContractIO.load(MeetingFile.self, from: url.appendingPathComponent("meeting.json")))?.project
+            ?? url.deletingLastPathComponent().lastPathComponent
+        return try place(url, in: root.appendingPathComponent(project))
+    }
+
+    /// Irreversible: the folder (audio, transcript, summary, chat) is removed, not moved to the Trash.
+    func deletePermanently(_ url: URL) throws {
+        try FileManager.default.removeItem(at: url)
+    }
+
+    private func place(_ url: URL, in target: URL) throws -> URL {
+        let fm = FileManager.default
+        try fm.createDirectory(at: target, withIntermediateDirectories: true)
+        var dest = target.appendingPathComponent(url.lastPathComponent)
+        var n = 2
+        while fm.fileExists(atPath: dest.path) {
+            dest = target.appendingPathComponent("\(url.lastPathComponent) (\(n))")
+            n += 1
+        }
+        try fm.moveItem(at: url, to: dest)
+        return dest
+    }
+
     /// Saves the user's title and note; blank text clears the field (the topic shows again).
     func rename(_ url: URL, title: String, description: String) throws {
         try update(url) { m in

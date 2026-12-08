@@ -6,6 +6,7 @@ struct MeetingDetailView: View {
     let ref: MeetingRef
     @AppStorage("detailTab") private var tab = Tab.summary
     @State private var renaming = false
+    @State private var deleting = false
     @State private var copied = false
 
     /// What this call cost (transcription + paid LLM), nil before anything was paid.
@@ -54,12 +55,25 @@ struct MeetingDetailView: View {
                 }
             }
             Spacer()
-            Button { renaming = true } label: { Image(systemName: "pencil") }
-                .buttonStyle(.borderless).help("Перейменувати й додати опис")
+            if model.meetings.isArchived(ref.url) {
+                Label("В архіві", systemImage: "archivebox").font(.caption).foregroundStyle(.secondary)
+                Button("Відновити") { model.restoreMeeting(ref.url) }.controlSize(.small)
+            } else {
+                Button { renaming = true } label: { Image(systemName: "pencil") }
+                    .buttonStyle(.borderless).help("Перейменувати й додати опис")
+            }
+            Menu {
+                if !model.meetings.isArchived(ref.url) {
+                    Button("Архівувати") { model.archiveMeeting(ref.url) }
+                }
+                Button("Видалити назавжди…", role: .destructive) { deleting = true }
+            } label: { Image(systemName: "ellipsis.circle") }
+                .menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize().help("Архівувати або видалити")
             ChipView(chip: ref.chip(recordingDir: model.recorder.active?.dir))
         }
         .padding(16)
         .sheet(isPresented: $renaming) { RenameMeetingSheet(ref: ref) }
+        .deleteConfirmation(isPresented: $deleting, ref: ref)
     }
 
     @ViewBuilder private var summary: some View {
@@ -103,7 +117,7 @@ struct MeetingDetailView: View {
             .help("Промпт зі шляхами до вижимки й розмови — встав його в сесію Claude")
             Button("Відкрити папку") { NSWorkspace.shared.open(ref.url) }
             Button("Повторити обробку") { model.runner.enqueue(ref.url, from: "transcribe") }
-                .disabled(model.runner.current == ref.url || ref.meeting?.endedAt == nil)
+                .disabled(model.runner.current == ref.url || ref.meeting?.endedAt == nil || model.meetings.isArchived(ref.url))
         }
         .padding(12)
     }
