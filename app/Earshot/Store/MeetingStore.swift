@@ -186,3 +186,29 @@ extension String {
         return s.isEmpty ? nil : s
     }
 }
+
+/// The clipboard text that hands a call to an AI session as reference: paths, not pasted content.
+enum AIHandoff {
+    enum Kind: CaseIterable { case full, summaryOnly, pathsOnly
+        var title: String { [.full: "Вижимка + розмова", .summaryOnly: "Лише вижимка", .pathsOnly: "Лише шляхи"][self]! }
+    }
+
+    static func text(for ref: MeetingRef, people: [String], kind: Kind = .full) -> String {
+        let summary = ref.url.appendingPathComponent("summary.md").path
+        let transcript = ref.url.appendingPathComponent("transcript-clean.md").path
+        if kind == .pathsOnly { return "`\(summary)`\n`\(transcript)`" }
+        let m = ref.meeting
+        let facts = [m?.project, m.map { String($0.startedAt.prefix(10)) },
+                     people.isEmpty ? nil : "учасники: " + people.joined(separator: ", ")].compactMap { $0 }
+        var lines = ["Візьми як референс до задачі дзвінок «\(ref.subtitle ?? ref.title)» (\(facts.joined(separator: ", ")))."]
+        if let note = m?.description?.nonEmpty { lines.append("Мій опис дзвінка: \(note)") }
+        lines.append("Вижимка: `\(summary)`")
+        if kind == .full {
+            lines.append("Повна розмова: `\(transcript)`")
+            lines.append("Спершу прочитай вижимку; у повну розмову йди за цитатами й деталями.")
+        } else {
+            lines.append("Прочитай вижимку.")
+        }
+        return lines.joined(separator: "\n")
+    }
+}

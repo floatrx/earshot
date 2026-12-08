@@ -6,6 +6,7 @@ struct MeetingDetailView: View {
     let ref: MeetingRef
     @AppStorage("detailTab") private var tab = Tab.summary
     @State private var renaming = false
+    @State private var copied = false
 
     enum Tab: String, CaseIterable { case summary = "summary", transcript, speakers
         var title: String { [.summary: "Вижимка", .transcript: "Транскрипт", .speakers: "Учасники"][self]! }
@@ -75,11 +76,36 @@ struct MeetingDetailView: View {
                       systemImage: "exclamationmark.circle").font(.caption).foregroundStyle(.red)
             }
             Spacer()
+            if copied { Text("Скопійовано").font(.caption).foregroundStyle(.secondary).transition(.opacity) }
+            Menu {
+                ForEach(AIHandoff.Kind.allCases, id: \.self) { kind in
+                    Button(kind.title) { copyForAI(kind) }
+                }
+            } label: {
+                Label("Скопіювати для AI", systemImage: "sparkles")
+            } primaryAction: {
+                copyForAI(.full)
+            }
+            .fixedSize()
+            .disabled(!FileManager.default.fileExists(atPath: ref.url.appendingPathComponent("summary.md").path))
+            .help("Промпт зі шляхами до вижимки й розмови — встав його в сесію Claude")
             Button("Відкрити папку") { NSWorkspace.shared.open(ref.url) }
             Button("Повторити обробку") { model.runner.enqueue(ref.url, from: "transcribe") }
                 .disabled(model.runner.current == ref.url || ref.meeting?.endedAt == nil)
         }
         .padding(12)
+    }
+
+    private func copyForAI(_ kind: AIHandoff.Kind) {
+        let file = try? ContractIO.load(SpeakersFile.self, from: ref.url.appendingPathComponent("speakers.json"))
+        let people = (file?.speakers ?? []).compactMap { s -> String? in
+            guard let name = s.name?.nonEmpty, !s.isUnknown else { return nil }
+            return s.role.map { "\(name) (\($0))" } ?? name
+        }
+        NSPasteboard.general.clearContents()
+        NSPasteboard.general.setString(AIHandoff.text(for: ref, people: people, kind: kind), forType: .string)
+        withAnimation { copied = true }
+        Task { try? await Task.sleep(for: .seconds(2)); withAnimation { copied = false } }
     }
 
     private func placeholder(_ title: String, _ text: String) -> some View {
