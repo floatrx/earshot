@@ -34,7 +34,8 @@ The app works in Ukrainian; the summaries are in Ukrainian too.
 - macOS 14.4 or later (tested on Apple silicon, macOS 26).
 - Xcode 26 or later to build it, plus `brew install xcodegen uv ffmpeg`.
 - Google Chrome, which renders the PDFs.
-- An **OpenAI API key** for transcription (`gpt-4o-transcribe-diarize`).
+- An **OpenAI API key** for transcription (`gpt-4o-transcribe-diarize`), with credits on the account. See
+  [Get an API key](#get-an-api-key).
 - Optional: the Claude Code CLI (`claude`), logged in, to write summaries on your Claude subscription.
 
 ## Build and install
@@ -56,11 +57,32 @@ The build is signed **ad-hoc**, so no Apple developer account is needed. To sign
 ## First run
 
 1. Click the waveform icon in the menu bar. The window opens.
-2. Click ⚙︎ (Settings) and open «Ключі». Paste your OpenAI API key. Keys are stored in the macOS Keychain.
+2. Click ⚙︎ (Settings) and open «Ключі». Paste your OpenAI API key ([how to get one](#get-an-api-key)). Keys
+   are stored in the macOS Keychain.
 3. In «Загальне», set your name (it labels your mic in transcripts), the summary model and «Запускати при вході».
 4. In «Люди», mark yourself with «Це я» and add your teammates (default role, other spellings of their name).
 5. On the first recording macOS asks for two permissions: **Microphone** and **System Audio Recording Only**.
    Allow both.
+
+## Get an API key
+
+**OpenAI (required).** Transcription runs on the OpenAI API, which is billed separately from a ChatGPT
+subscription.
+
+1. Sign in at [platform.openai.com](https://platform.openai.com).
+2. Open [Billing](https://platform.openai.com/account/billing), add a payment method and buy credits. The minimum
+   is $5, which covers about 7 hours of calls. Without credits every request fails.
+3. Open [API keys](https://platform.openai.com/api-keys) and press **Create new secret key**.
+4. Pick the permissions. The safest choice is **Restricted** with **Model capabilities → Request** and everything
+   else at None. That covers transcription and, if you pick it, the OpenAI summary.
+5. Copy the key (`sk-…`). OpenAI shows it only once.
+6. In EarShot open ⚙︎ → «Ключі», paste the key and press «Зберегти». «Де взяти ключ ↗» under the field opens the
+   same page.
+
+**Anthropic (optional).** Needed only if the summary model is set to the Anthropic API. With the default,
+`claude -p` runs on your Claude subscription and needs no key. Create one in the
+[Claude Console → API keys](https://platform.claude.com/settings/keys) (the account needs credits too) and paste
+it into the second field.
 
 ## Use
 

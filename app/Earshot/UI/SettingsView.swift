@@ -91,9 +91,12 @@ private struct KeysTab: View {
 
     var body: some View {
         Form {
-            KeyRow(key: .openai, title: "OpenAI API key", hint: "Потрібен для транскрипції (обов'язково).")
+            KeyRow(key: .openai, title: "OpenAI API key",
+                   hint: "Потрібен для транскрипції (обов'язково). Потрібні кредити на балансі, мінімум $5.",
+                   help: URL(string: "https://platform.openai.com/api-keys")!)
             KeyRow(key: .anthropic, title: "Anthropic API key",
-                   hint: "Потрібен, лише якщо вижимку робить Anthropic API.")
+                   hint: "Потрібен, лише якщо вижимку робить Anthropic API.",
+                   help: URL(string: "https://platform.claude.com/settings/keys")!)
             Text("Ключі зберігаються в Keychain і передаються пайплайну через змінні оточення.")
                 .font(.caption).foregroundStyle(.secondary)
             Section("Витрати цього місяця (оцінка EarShot)") {
@@ -121,6 +124,7 @@ private struct KeyRow: View {
     let key: SecretKey
     let title: String
     let hint: String
+    let help: URL
     @State private var draft = ""
     @State private var error: String?
 
@@ -132,7 +136,11 @@ private struct KeyRow: View {
                 Button("Зберегти", action: save).disabled(draft.isEmpty)
                 if saved { Button("Видалити", role: .destructive) { model.settings.deleteKey(key) } }
             }
-            Text(error ?? hint).font(.caption).foregroundStyle(error == nil ? Color.secondary : Color.red)
+            HStack(alignment: .firstTextBaseline, spacing: 8) {
+                Text(error ?? hint).font(.caption).foregroundStyle(error == nil ? Color.secondary : Color.red)
+                Spacer(minLength: 0)
+                Link("Де взяти ключ ↗", destination: help).font(.caption)
+            }
         }
     }
 
