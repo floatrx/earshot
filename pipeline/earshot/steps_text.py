@@ -76,7 +76,9 @@ def name(d: Path) -> None:
     targets = [s.id for s in old.speakers if s.id != "ME" and not s.confirmed]
     if not targets:
         return
-    prompt = _prompt("name", owner=meeting.ownerName, roster=_roster(d), roles=", ".join(ROLES),
+    owner_note = (f"There is no `ME` here: this is an imported recording. {meeting.ownerName} may be one of the ids."
+                  if meeting.mode == "import" else f"Never name anyone {meeting.ownerName} unless it is `ME`.")
+    prompt = _prompt("name", owner=meeting.ownerName, owner_note=owner_note, roster=_roster(d), roles=", ".join(ROLES),
                      ids=", ".join(targets), transcript=(d / "transcript-raw.md").read_text(encoding="utf-8"))
     result = llm.run(prompt, d / "work", schema=NAME_SCHEMA, tier="smart")
     answers = {a["id"]: a for a in result.get("speakers", []) if a.get("id") in targets}

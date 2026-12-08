@@ -17,7 +17,7 @@ For every id in this list: {ids}
 - `mergeInto`: another id if this id is clearly the same person as that id, else null. Merge only with strong
   evidence (same voice of reasoning, continuous thought split mid-sentence).
 
-Never name anyone `{owner}` unless it is `ME`.
+{owner_note}
 
 Transcript:
 
