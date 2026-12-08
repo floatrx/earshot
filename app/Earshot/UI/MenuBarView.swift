@@ -25,7 +25,7 @@ struct MenuBarLabel: View {
                     .formatted(.time(pattern: .minuteSecond))))
             }
         } else if model.runner.current != nil {
-            Image(systemName: "waveform.badge.ellipsis")
+            Image(systemName: MenuBarSymbols.processing)
         } else {
             Image(systemName: "waveform")
         }
@@ -214,4 +214,11 @@ enum MenuBarTimer {
         cache = (text, image)
         return image
     }
+}
+
+/// Menu-bar symbols, in one place so a test can check they exist (a missing name renders as a blank item).
+enum MenuBarSymbols {
+    static let idle = "waveform"
+    static let processing = "waveform.badge.magnifyingglass"
+    static let recording = "record.circle.fill"
 }
