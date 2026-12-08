@@ -1,5 +1,8 @@
 import SwiftUI
 
+/// The list row that opens «Огляд проєкту» instead of a call.
+let overviewTag = URL(string: "earshot:overview")!
+
 struct MainWindow: View {
     @Environment(AppModel.self) private var model
     @State private var project: String?
@@ -37,13 +40,18 @@ struct MainWindow: View {
         .onAppear {
             model.projects.reload()
             if project == nil { project = model.projects.projects.first?.name ?? ProjectStore.inbox }
+            // `-openOverview YES` (screenshots): start on «Огляд проєкту».
+            if UserDefaults.standard.bool(forKey: "openOverview") { meeting = overviewTag }
         }
         .sheet(isPresented: $newProject) { NewProjectSheet { project = $0 } }
     }
 
     private var detail: some View {
         Group {
-            if let ref = meetings.first(where: { $0.url == meeting }) {
+            if meeting == overviewTag, let project {
+                ProjectOverview(title: project == ProjectStore.all ? "Усі проєкти" : "Огляд проєкту «\(project)»",
+                                stats: ProjectStats.compute(meetings, owner: model.settings.ownerName))
+            } else if let ref = meetings.first(where: { $0.url == meeting }) {
                 MeetingDetailView(ref: ref)
             } else {
                 ContentUnavailableView("Обери зустріч", systemImage: "text.bubble",
@@ -105,8 +113,15 @@ struct MainWindow: View {
                 Text("Натисни «Записати» вгорі — або EarShot сам запропонує запис, коли почнеться дзвінок.")
             }
         } else {
-            List(meetings, selection: $meeting) { ref in
-                MeetingRow(ref: ref, showProject: project == ProjectStore.all || project == ProjectStore.archive).tag(ref.url)
+            List(selection: $meeting) {
+                if project != ProjectStore.archive {
+                    Label("Огляд проєкту", systemImage: "chart.bar.xaxis")
+                        .padding(.vertical, 6).padding(.horizontal, 8)
+                        .tag(overviewTag)
+                }
+                ForEach(meetings) { ref in
+                    MeetingRow(ref: ref, showProject: project == ProjectStore.all || project == ProjectStore.archive).tag(ref.url)
+                }
             }
         }
     }
@@ -121,7 +136,8 @@ struct MainWindow: View {
                     : project == ProjectStore.archive ? model.meetings.archived()
                     : model.meetings.meetings(in: project)
                 if fresh != meetings { meetings = fresh }   // no re-render when nothing changed
-                if meeting == nil || !meetings.contains(where: { $0.url == meeting }) { meeting = meetings.first?.url }
+                let keep = meeting == overviewTag && project != ProjectStore.archive
+                if !keep, meeting == nil || !meetings.contains(where: { $0.url == meeting }) { meeting = meetings.first?.url }
             }
             try? await Task.sleep(for: .seconds(2))
         }

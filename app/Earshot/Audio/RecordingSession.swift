@@ -16,6 +16,10 @@ final class RecordingSession {
     private(set) var micLevel: Float = 0
     private(set) var systemLevel: Float = 0
     private(set) var elapsed: TimeInterval = 0
+    /// The last 30 s of levels (one sample per 0.1 s tick), oldest first, for the live wave.
+    private(set) var micHistory: [Float] = []
+    private(set) var systemHistory: [Float] = []
+    static let historyLength = 300
     var lastError: String?
 
     private var mic: MicRecorder?
@@ -79,6 +83,10 @@ final class RecordingSession {
         elapsed = Date().timeIntervalSince(active.startedAt)
         micLevel = writers["mic"]?.level ?? 0
         systemLevel = writers["system"]?.level ?? 0
+        micHistory.append(micLevel)
+        systemHistory.append(systemLevel)
+        if micHistory.count > Self.historyLength { micHistory.removeFirst(micHistory.count - Self.historyLength) }
+        if systemHistory.count > Self.historyLength { systemHistory.removeFirst(systemHistory.count - Self.historyLength) }
     }
 
     /// Stops both tracks, writes `endedAt` and the track offsets, and returns the meeting folder.
@@ -110,6 +118,8 @@ final class RecordingSession {
         writers = [:]
         micLevel = 0
         systemLevel = 0
+        micHistory = []
+        systemHistory = []
         elapsed = 0
     }
 }

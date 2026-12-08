@@ -39,6 +39,7 @@ enum Avatars {
 struct Face: Hashable {
     let name: String
     let index: Int?   // nil → an unknown speaker («?»)
+    var isOwner = false   // the mic owner (speaker ME): left out of «who is on the calls»
 }
 
 /// A face in a light circle; «?» for an unknown speaker.

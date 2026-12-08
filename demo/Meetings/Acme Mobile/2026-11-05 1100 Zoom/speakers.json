@@ -1,0 +1,35 @@
+{
+  "version": 1,
+  "speakers": [
+    {
+      "id": "ME",
+      "source": "mic",
+      "name": "Андрій",
+      "role": null,
+      "confidence": 1.0,
+      "confirmed": true,
+      "talkSeconds": 420,
+      "samples": []
+    },
+    {
+      "id": "S1",
+      "source": "system",
+      "name": "Марта",
+      "role": "PM",
+      "confidence": 0.9,
+      "confirmed": true,
+      "talkSeconds": 525,
+      "samples": []
+    },
+    {
+      "id": "S2",
+      "source": "system",
+      "name": "Ігор",
+      "role": "Розробник",
+      "confidence": 0.9,
+      "confirmed": true,
+      "talkSeconds": 525,
+      "samples": []
+    }
+  ]
+}

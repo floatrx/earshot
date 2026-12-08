@@ -1,0 +1,35 @@
+{
+  "version": 1,
+  "steps": {
+    "encode": {
+      "state": "done",
+      "at": "2026-11-19T14:40:00+02:00"
+    },
+    "transcribe": {
+      "state": "done",
+      "at": "2026-11-19T14:40:00+02:00"
+    },
+    "merge": {
+      "state": "done",
+      "at": "2026-11-19T14:40:00+02:00"
+    },
+    "clean": {
+      "state": "done",
+      "at": "2026-11-19T14:40:00+02:00"
+    },
+    "summary": {
+      "state": "done",
+      "at": "2026-11-19T14:40:00+02:00"
+    },
+    "render": {
+      "state": "done",
+      "at": "2026-11-19T14:40:00+02:00"
+    },
+    "telegram": {
+      "state": "done",
+      "at": "2026-11-19T14:40:00+02:00"
+    }
+  },
+  "unknownSpeakers": 0,
+  "telegramSentVersion": 1
+}

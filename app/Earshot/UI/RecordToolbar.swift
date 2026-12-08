@@ -11,13 +11,9 @@ struct RecordToolbar: ToolbarContent {
             ToolbarItem(placement: .primaryAction) {
                 HStack(spacing: 10) {
                     Image(systemName: "record.circle.fill").foregroundStyle(.red)
-                    Text(Duration.seconds(model.recorder.elapsed).formatted(.time(pattern: .hourMinuteSecond)))
+                    Text(Duration.seconds(model.recorder.elapsed).formatted(.time(pattern: .minuteSecond)))
                         .monospacedDigit()
-                    VStack(spacing: 3) {
-                        LevelMeter(title: "Мік", level: model.recorder.micLevel)
-                        LevelMeter(title: "Система", level: model.recorder.systemLevel)
-                    }
-                    .frame(width: 150)
+                    LevelWave(mic: model.recorder.micHistory, system: model.recorder.systemHistory)
                 }
                 .padding(.horizontal, 8)
             }
@@ -97,5 +93,40 @@ struct AttentionBanners: View {
             .background(.orange.opacity(0.08), in: RoundedRectangle(cornerRadius: 8))
             .padding(.horizontal, 10).padding(.top, 8)
         }
+    }
+}
+
+/// The last 30 s of both tracks: the mic above the centre line, the call audio below. A flat half means that
+/// track is not being heard.
+struct LevelWave: View {
+    let mic: [Float]
+    let system: [Float]
+    @Environment(\.colorScheme) private var scheme
+
+    var body: some View {
+        // No text legend: the toolbar has no room for it next to «Зупинити»; the tooltip names both halves.
+        Group {
+            Canvas { ctx, size in
+                let n = RecordingSession.historyLength
+                let barW = size.width / CGFloat(n)
+                let mid = size.height / 2
+                func draw(_ values: [Float], up: Bool, color: Color) {
+                    let offset = n - values.count   // newest at the right edge
+                    for (i, v) in values.enumerated() {
+                        // sqrt: quiet speech stays visible next to loud peaks.
+                        let h = max(0.5, CGFloat(sqrt(min(1, max(0, v)))) * (mid - 1))
+                        let x = CGFloat(offset + i) * barW
+                        let rect = CGRect(x: x, y: up ? mid - h : mid, width: max(barW, 0.6), height: h)
+                        ctx.fill(Path(rect), with: .color(color))
+                    }
+                }
+                draw(mic, up: true, color: SeriesColor.color(0, scheme))
+                draw(system, up: false, color: SeriesColor.color(1, scheme))
+                ctx.fill(Path(CGRect(x: 0, y: mid - 0.25, width: size.width, height: 0.5)), with: .color(.secondary.opacity(0.4)))
+            }
+            .frame(width: 110, height: 22)
+        }
+        .help("Останні 30 с: мік (синій) угорі, звук дзвінка (помаранчевий) внизу. Порожня половина — ця доріжка нічого не чує.")
+        .accessibilityLabel("Рівні звуку: мік і система")
     }
 }

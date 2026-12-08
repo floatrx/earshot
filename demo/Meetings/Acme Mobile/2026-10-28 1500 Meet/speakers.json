@@ -1,0 +1,55 @@
+{
+  "version": 1,
+  "speakers": [
+    {
+      "id": "ME",
+      "source": "mic",
+      "name": "Андрій",
+      "role": null,
+      "confidence": 1.0,
+      "confirmed": true,
+      "talkSeconds": 660,
+      "samples": []
+    },
+    {
+      "id": "S1",
+      "source": "system",
+      "name": "Марта",
+      "role": "PM",
+      "confidence": 0.9,
+      "confirmed": true,
+      "talkSeconds": 825,
+      "samples": []
+    },
+    {
+      "id": "S2",
+      "source": "system",
+      "name": "Ігор",
+      "role": "Розробник",
+      "confidence": 0.9,
+      "confirmed": true,
+      "talkSeconds": 825,
+      "samples": []
+    },
+    {
+      "id": "S3",
+      "source": "system",
+      "name": "Олена",
+      "role": "QA",
+      "confidence": 0.9,
+      "confirmed": true,
+      "talkSeconds": 825,
+      "samples": []
+    },
+    {
+      "id": "S4",
+      "source": "system",
+      "name": "Софія",
+      "role": "Дизайнер",
+      "confidence": 0.9,
+      "confirmed": true,
+      "talkSeconds": 825,
+      "samples": []
+    }
+  ]
+}

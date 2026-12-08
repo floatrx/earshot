@@ -53,7 +53,9 @@ final class MeetingStore {
     static func faces(_ file: SpeakersFile?, roster: [Person], people: [Teammate] = []) -> [Face] {
         let named = (file?.speakers ?? []).filter { !$0.isUnknown && ($0.name?.nonEmpty != nil) }
             .sorted { ($0.id == "ME" ? 0 : 1, -$0.talkSeconds) < ($1.id == "ME" ? 0 : 1, -$1.talkSeconds) }
-        return named.map { s in Face(name: s.name!, index: Avatars.face(for: s.name!, people: people, roster: roster)) }
+        return named.map { s in
+            Face(name: s.name!, index: Avatars.face(for: s.name!, people: people, roster: roster), isOwner: s.id == "ME")
+        }
     }
 
     /// Creates the folder and its `meeting.json`. A name collision adds ` (2)`, ` (3)`, …

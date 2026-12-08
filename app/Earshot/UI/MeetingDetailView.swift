@@ -6,6 +6,9 @@ struct MeetingDetailView: View {
     let ref: MeetingRef
     @AppStorage("detailTab") private var tab = Tab.summary
     @State private var renaming = false
+    @State private var timeline: CallTimeline?
+    @State private var jumpTo: Double?
+    @AppStorage("showTimeline") private var showTimeline = true
     @State private var deleting = false
     @State private var copied = false
 
@@ -22,6 +25,13 @@ struct MeetingDetailView: View {
     var body: some View {
         VStack(spacing: 0) {
             header
+            if let timeline, showTimeline {
+                TimelineView(timeline: timeline) { t in
+                    jumpTo = t
+                    tab = .transcript
+                }
+                .padding(.horizontal, 16).padding(.bottom, 12)
+            }
             Divider()
             switch tab {
             case .summary: summary
@@ -31,6 +41,10 @@ struct MeetingDetailView: View {
             }
             Divider()
             footer
+        }
+        .task(id: ref.url) {
+            let url = ref.url, people = model.people.people, roster = model.meetings.roster(of: ref.meeting?.project ?? "")
+            timeline = await Task.detached { CallTimeline.load(meeting: url, people: people, roster: roster) }.value
         }
         .toolbar {
             // The tabs sit in the window toolbar, on one line with the project picker and «Записати».
@@ -62,6 +76,13 @@ struct MeetingDetailView: View {
                 Button { renaming = true } label: { Image(systemName: "pencil") }
                     .buttonStyle(.borderless).help("Перейменувати й додати опис")
             }
+            if timeline != nil {
+                Button { withAnimation(.snappy) { showTimeline.toggle() } } label: {
+                    Image(systemName: showTimeline ? "chart.bar.xaxis" : "chart.bar.xaxis")
+                        .foregroundStyle(showTimeline ? Color.accentColor : .secondary)
+                }
+                .buttonStyle(.borderless).help(showTimeline ? "Сховати «хто коли говорив»" : "Показати «хто коли говорив»")
+            }
             Menu {
                 if !model.meetings.isArchived(ref.url) {
                     Button("Архівувати") { model.archiveMeeting(ref.url) }
@@ -89,7 +110,7 @@ struct MeetingDetailView: View {
         let url = ["transcript-clean.md", "transcript-raw.md"].map { ref.url.appendingPathComponent($0) }
             .first { FileManager.default.fileExists(atPath: $0.path) }
         if let url {
-            TranscriptView(url: url)
+            TranscriptView(url: url, jumpTo: $jumpTo)
         } else {
             placeholder("Транскрипту ще нема", "Він з'явиться після кроку merge.")
         }
@@ -159,6 +180,15 @@ enum TranscriptDocument {
         let id: Int
         let text: AttributedString
         let isHeading: Bool
+        var seconds: Double? = nil   // from a leading «**[mm:ss]» or «**[h:mm:ss]»
+    }
+
+    static func seconds(of line: String) -> Double? {
+        guard let open = line.firstIndex(of: "["), let close = line[open...].firstIndex(of: "]"),
+              line.distance(from: line.startIndex, to: open) <= 3 else { return nil }
+        let parts = line[line.index(after: open)..<close].split(separator: ":").compactMap { Double($0) }
+        guard parts.count >= 2 else { return nil }
+        return parts.reduce(0) { $0 * 60 + $1 }
     }
 
     static func turns(from text: String) -> [Turn] {
@@ -167,7 +197,7 @@ enum TranscriptDocument {
             let heading = line.hasPrefix("#")
             if heading { line = line.drop { $0 == "#" }.trimmingCharacters(in: .whitespaces) }
             let attributed = (try? AttributedString(markdown: line)) ?? AttributedString(line)
-            return Turn(id: i, text: attributed, isHeading: heading)
+            return Turn(id: i, text: attributed, isHeading: heading, seconds: seconds(of: line))
         }
     }
 }
@@ -175,21 +205,31 @@ enum TranscriptDocument {
 struct TranscriptView: View {
     @Environment(AppModel.self) private var model
     let url: URL
+    @Binding var jumpTo: Double?
     @State private var turns: [TranscriptDocument.Turn]?
+    @State private var highlighted: Int?
 
     var body: some View {
         Group {
             if let turns {
-                ScrollView {
-                    LazyVStack(alignment: .leading, spacing: 10) {
-                        ForEach(turns) { t in
-                            Text(t.text).font(.system(size: (t.isHeading ? 17 : 13) * model.settings.textScale,
-                                                      weight: t.isHeading ? .semibold : .regular))
-                                .textSelection(.enabled)
-                                .frame(maxWidth: .infinity, alignment: .leading)
+                ScrollViewReader { proxy in
+                    ScrollView {
+                        LazyVStack(alignment: .leading, spacing: 10) {
+                            ForEach(turns) { t in
+                                Text(t.text).font(.system(size: (t.isHeading ? 17 : 13) * model.settings.textScale,
+                                                          weight: t.isHeading ? .semibold : .regular))
+                                    .textSelection(.enabled)
+                                    .frame(maxWidth: .infinity, alignment: .leading)
+                                    .padding(.horizontal, 6).padding(.vertical, 3)
+                                    .background(highlighted == t.id ? Color.accentColor.opacity(0.18) : .clear,
+                                                in: RoundedRectangle(cornerRadius: 6))
+                                    .id(t.id)
+                            }
                         }
+                        .padding(16)
                     }
-                    .padding(16)
+                    .onChange(of: jumpTo, initial: true) { scroll(proxy) }
+                    .onChange(of: turns.count) { scroll(proxy) }
                 }
             } else {
                 ProgressView().frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -201,5 +241,16 @@ struct TranscriptView: View {
                 TranscriptDocument.turns(from: (try? String(contentsOf: url, encoding: .utf8)) ?? "")
             }.value
         }
+    }
+
+    /// Scrolls to the turn that covers `jumpTo` (the last one starting at or before it) and flashes it.
+    private func scroll(_ proxy: ScrollViewProxy) {
+        guard let t = jumpTo, let turns else { return }
+        let target = turns.last(where: { ($0.seconds ?? .infinity) <= t + 1 }) ?? turns.first { $0.seconds != nil }
+        guard let target else { return }
+        withAnimation(.snappy) { proxy.scrollTo(target.id, anchor: .top) }
+        highlighted = target.id
+        jumpTo = nil
+        Task { try? await Task.sleep(for: .seconds(2)); withAnimation { highlighted = nil } }
     }
 }
