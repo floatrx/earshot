@@ -37,8 +37,9 @@ final class TrackWriter: @unchecked Sendable {
     /// Total silence inserted for stalls, in seconds.
     var gapSeconds: Double { lock.withLock { _gapSeconds } }
 
-    /// Peak of the latest buffer, decaying, 0…1.
-    var level: Float { lock.withLock { _level } }
+    /// Peak of the latest buffer, decaying, 0…1. Its own lock: the UI never waits behind a long file write.
+    var level: Float { levelLock.withLock { _level } }
+    private let levelLock = NSLock()
 
     func write(_ buf: AVAudioPCMBuffer, hostTime: UInt64) {
         let n = Int(buf.frameLength)
@@ -55,6 +56,7 @@ final class TrackWriter: @unchecked Sendable {
             peak = max(peak, abs(v))
         }
         let peakNow = peak
+        levelLock.withLock { _level = max(peakNow, _level * 0.8) }
         lock.withLock {
             guard !closed else { return }
             if _firstHostTime == 0 { _firstHostTime = hostTime }
@@ -71,7 +73,7 @@ final class TrackWriter: @unchecked Sendable {
             }
             try? file.write(from: mono)
             _frames += Int64(n)
-            _level = max(peakNow, _level * 0.8)
+
         }
     }
 

@@ -19,6 +19,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var window: MainWindowController?
 
     func applicationDidFinishLaunching(_ notification: Notification) {
+        // A child that exits before reading its stdin must give a write error, not kill the app with SIGPIPE.
+        signal(SIGPIPE, SIG_IGN)
         guard ProcessInfo.processInfo.environment["XCTestConfigurationFilePath"] == nil else { return }
         // `-appearance light|dark` (screenshots): force the look regardless of the system setting.
         switch UserDefaults.standard.string(forKey: "appearance") {
@@ -33,6 +35,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         model.showSettings = { settings.show() }
         statusItem = StatusItemController(model: model, window: window, settings: settings)
         if AppModel.launchFlags.openMain { window.show() }
+    }
+
+    /// ⌘Q (any quit) finishes a recording properly instead of leaving an «interrupted» call. A running
+    /// pipeline keeps going on its own; its folder lock stops a second run on the next launch.
+    func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
+        let model = AppModel.shared
+        if model.recorder.isRecording { model.stopRecording() }
+        return .terminateNow
     }
 
     /// A click on the app in Finder or Spotlight while it runs shows the window.

@@ -97,8 +97,15 @@ final class MeetingStore {
             dest = target.appendingPathComponent("\(url.lastPathComponent) (\(n))")
             n += 1
         }
-        try fm.moveItem(at: url, to: dest)
-        try update(dest) { $0.project = project }
+        // meeting.json first, rolled back if the move fails: folder and project name never disagree.
+        let previous = try ContractIO.load(MeetingFile.self, from: url.appendingPathComponent("meeting.json")).project
+        try update(url) { $0.project = project }
+        do {
+            try fm.moveItem(at: url, to: dest)
+        } catch {
+            try? update(url) { $0.project = previous }
+            throw error
+        }
         return dest
     }
 

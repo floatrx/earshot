@@ -90,8 +90,5 @@ final class StatusItemController: NSObject {
     @objc private func stopRecording() { model.stopRecording() }
     @objc private func openWindow() { window.show() }
     @objc private func openSettings() { settings.show() }
-    @objc private func quit() {
-        if model.recorder.isRecording { model.stopRecording() }
-        NSApp.terminate(nil)
-    }
+    @objc private func quit() { NSApp.terminate(nil) }   // applicationShouldTerminate stops a recording
 }

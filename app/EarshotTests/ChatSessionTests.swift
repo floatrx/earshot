@@ -19,3 +19,20 @@ final class ChatSessionTests: XCTestCase {
         XCTAssertTrue(c.turns.isEmpty)
     }
 }
+
+final class UTF8StreamTests: XCTestCase {
+    func testCyrillicSplitAcrossChunksStaysWhole() {
+        let bytes = Array("Привіт, світ".utf8)
+        let s = UTF8Stream()
+        var out = ""
+        for b in bytes { out += s.feed(Data([b])) }   // one byte at a time: every character is split
+        XCTAssertEqual(out, "Привіт, світ")
+        XCTAssertFalse(out.contains("\u{FFFD}"))
+    }
+
+    func testTailBufferKeepsTheEnd() {
+        let t = TailBuffer(limit: 5)
+        t.append(Data("hello world".utf8))
+        XCTAssertEqual(t.text, "world")
+    }
+}

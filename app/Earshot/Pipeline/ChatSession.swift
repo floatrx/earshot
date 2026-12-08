@@ -32,6 +32,7 @@ final class ChatSession {
     private(set) var running = false
     var error: String?
     private var process: Process?
+    private var generation = 0
 
     init(scope: ChatScope, meeting: URL) {
         if scope == .call {
@@ -69,21 +70,32 @@ final class ChatSession {
         p.standardInput = input
         p.standardOutput = output
         p.standardError = errors
+        generation += 1
+        let run = generation
+        let decoder = UTF8Stream()
         output.fileHandleForReading.readabilityHandler = { [weak self] h in
-            let chunk = String(decoding: h.availableData, as: UTF8.self)
+            let chunk = decoder.feed(h.availableData)   // whole characters only: Cyrillic never splits
             guard !chunk.isEmpty else { return }
-            Task { @MainActor in self?.streaming += chunk }
+            Task { @MainActor in
+                guard let self, self.generation == run, self.running else { return }   // late chunks of a finished run
+                self.streaming += chunk
+            }
         }
+        // Drained as it comes (capped), so a chatty child never blocks on a full stderr pipe.
+        let stderrTail = TailBuffer(limit: 8_192)
+        errors.fileHandleForReading.readabilityHandler = { h in stderrTail.append(h.availableData) }
         p.terminationHandler = { [weak self] proc in
             output.fileHandleForReading.readabilityHandler = nil
-            let err = String(decoding: errors.fileHandleForReading.readDataToEndOfFile(), as: UTF8.self)
+            errors.fileHandleForReading.readabilityHandler = nil
             let status = proc.terminationStatus
-            Task { @MainActor in self?.finished(status: status, stderr: err) }
+            let err = stderrTail.text
+            Task { @MainActor in self?.finished(status: status, stderr: err, run: run) }
         }
         do {
             try p.run()
             process = p
-            input.fileHandleForWriting.write(Data(q.utf8))
+            // An early exit closes the pipe: a throwing write reports it instead of killing the app with EPIPE.
+            try? input.fileHandleForWriting.write(contentsOf: Data(q.utf8))
             try? input.fileHandleForWriting.close()
         } catch {
             running = false
@@ -99,7 +111,8 @@ final class ChatSession {
         reload()
     }
 
-    private func finished(status: Int32, stderr: String) {
+    private func finished(status: Int32, stderr: String, run: Int) {
+        guard run == generation else { return }
         running = false
         process = nil
         reload()
@@ -110,4 +123,38 @@ final class ChatSession {
         pending = nil
         streaming = ""
     }
+}
+
+/// Decodes a byte stream into whole UTF-8 characters, keeping an incomplete trailing sequence for the next chunk.
+final class UTF8Stream: @unchecked Sendable {
+    private var pending = Data()
+    private let lock = NSLock()
+
+    func feed(_ data: Data) -> String {
+        lock.withLock {
+            pending.append(data)
+            var cut = pending.count
+            // Step back over continuation bytes (10xxxxxx) to the lead byte of a possibly unfinished character.
+            var i = pending.count - 1, back = 0
+            while i >= 0, back < 4, pending[pending.startIndex + i] & 0xC0 == 0x80 { i -= 1; back += 1 }
+            if i >= 0 {
+                let lead = pending[pending.startIndex + i]
+                let need = lead >= 0xF0 ? 4 : lead >= 0xE0 ? 3 : lead >= 0xC0 ? 2 : 1
+                if need > back + 1 { cut = i }
+            }
+            let text = String(decoding: pending.prefix(cut), as: UTF8.self)
+            pending = Data(pending.suffix(from: pending.startIndex + cut))
+            return text
+        }
+    }
+}
+
+/// The last `limit` bytes of a stream, thread-safe.
+final class TailBuffer: @unchecked Sendable {
+    private var data = Data()
+    private let limit: Int
+    private let lock = NSLock()
+    init(limit: Int) { self.limit = limit }
+    func append(_ d: Data) { lock.withLock { data.append(d); if data.count > limit { data = data.suffix(limit) } } }
+    var text: String { lock.withLock { String(decoding: data, as: UTF8.self) } }
 }
