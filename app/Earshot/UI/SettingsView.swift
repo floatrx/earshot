@@ -1,3 +1,4 @@
+import ServiceManagement
 import SwiftUI
 
 struct SettingsView: View {
@@ -19,6 +20,7 @@ private struct GeneralTab: View {
     var body: some View {
         @Bindable var settings = model.settings
         Form {
+            LaunchAtLoginToggle()
             TextField("Моє ім'я в транскрипті", text: $settings.ownerName)
             LabeledContent("Папка зустрічей") {
                 HStack {
@@ -102,5 +104,28 @@ private struct KeyRow: View {
         } catch {
             self.error = "Не вдалося зберегти в Keychain."
         }
+    }
+}
+
+/// «Запускати при вході» through SMAppService; the login item is named after the app, `earshot`.
+private struct LaunchAtLoginToggle: View {
+    @State private var enabled = SMAppService.mainApp.status == .enabled
+    @State private var error: String?
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 2) {
+            Toggle("Запускати при вході в систему", isOn: Binding(get: { enabled }, set: set))
+            if let error { Text(error).font(.caption).foregroundStyle(.red) }
+        }
+    }
+
+    private func set(_ on: Bool) {
+        do {
+            if on { try SMAppService.mainApp.register() } else { try SMAppService.mainApp.unregister() }
+            error = nil
+        } catch {
+            self.error = "Не вдалося змінити автозапуск: \(error.localizedDescription)"
+        }
+        enabled = SMAppService.mainApp.status == .enabled
     }
 }

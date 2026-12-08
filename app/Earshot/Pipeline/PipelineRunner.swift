@@ -94,7 +94,9 @@ final class PipelineRunner {
         guard let uv = DependencyCheck.find("uv") else { return 1 }
         let p = Process()
         p.executableURL = URL(fileURLWithPath: uv)
-        var args = ["run", "--project", settings.pipelineDir.path, "earshot-process", job.dir.path]
+        var args = ["run", "--project", settings.pipelineDir.path]
+        if settings.pipelineIsBundled { args.append("--frozen") }  // never rewrite uv.lock inside the bundle
+        args += ["earshot-process", job.dir.path]
         if let from = job.from { args += ["--from", from] }
         p.arguments = args
         p.environment = settings.pipelineEnvironment()

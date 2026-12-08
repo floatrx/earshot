@@ -53,6 +53,15 @@ final class AppSettings {
         return FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("Projects/Floatrx/earshot/pipeline")
     }
 
+    static var venvDir: URL {
+        FileManager.default.homeDirectoryForCurrentUser
+            .appendingPathComponent("Library/Application Support/earshot/venv")
+    }
+
+    var pipelineIsBundled: Bool {
+        Bundle.main.resourceURL.map { pipelineDir.path.hasPrefix($0.path) } ?? false
+    }
+
     func saveKey(_ key: SecretKey, _ value: String) throws {
         let trimmed = value.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty else { return }
@@ -72,6 +81,10 @@ final class AppSettings {
         env["EARSHOT_MEETINGS_ROOT"] = meetingsRoot.path
         env["EARSHOT_OWNER"] = ownerName
         if provider != .auto { env["EARSHOT_LLM"] = provider.rawValue }
+        // uv must never write a venv into the signed app bundle.
+        env["UV_PROJECT_ENVIRONMENT"] = Self.venvDir.path
+        env["PYTHONDONTWRITEBYTECODE"] = "1"
+        env["PYTHONPYCACHEPREFIX"] = Self.venvDir.deletingLastPathComponent().appendingPathComponent("pycache").path
         for key in SecretKey.allCases {
             if let value = Keychain.app.read(key.rawValue) { env[key.envName] = value }
         }

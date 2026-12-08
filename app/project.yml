@@ -25,6 +25,16 @@ targets:
         CODE_SIGN_ENTITLEMENTS: Earshot/Earshot.entitlements
         MARKETING_VERSION: "0.1.0"
         CURRENT_PROJECT_VERSION: "1"
+        ENABLE_USER_SCRIPT_SANDBOXING: NO
+    postCompileScripts:
+      - name: Bundle pipeline
+        basedOnDependencyAnalysis: false
+        script: |
+          # Copy the Python pipeline into Contents/Resources/pipeline (no venv, caches or tests).
+          dest="${TARGET_BUILD_DIR}/${UNLOCALIZED_RESOURCES_FOLDER_PATH}/pipeline"
+          mkdir -p "$dest"
+          rsync -a --delete --delete-excluded --exclude .venv --exclude __pycache__ --exclude .pytest_cache --exclude tests \
+            "${PROJECT_DIR}/../pipeline/" "$dest/"
   EarshotTests:
     type: bundle.unit-test
     platform: macOS
