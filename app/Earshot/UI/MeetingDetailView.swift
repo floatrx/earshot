@@ -51,13 +51,10 @@ struct MeetingDetailView: View {
     }
 
     @ViewBuilder private var transcript: some View {
-        let text = ["transcript-clean.md", "transcript-raw.md"].lazy
-            .compactMap { try? String(contentsOf: ref.url.appendingPathComponent($0), encoding: .utf8) }.first
-        if let text {
-            ScrollView {
-                Text(LocalizedStringKey(text)).textSelection(.enabled)
-                    .frame(maxWidth: .infinity, alignment: .leading).padding(16)
-            }
+        let url = ["transcript-clean.md", "transcript-raw.md"].map { ref.url.appendingPathComponent($0) }
+            .first { FileManager.default.fileExists(atPath: $0.path) }
+        if let url {
+            TranscriptView(url: url)
         } else {
             placeholder("Транскрипту ще нема", "Він з'явиться після кроку merge.")
         }
@@ -91,5 +88,54 @@ struct HTMLView: NSViewRepresentable {
 
     func updateNSView(_ view: WKWebView, context: Context) {
         if view.url != url { view.loadFileURL(url, allowingReadAccessTo: url.deletingLastPathComponent()) }
+    }
+}
+
+/// A transcript split into turns, so a long call renders lazily instead of as one huge Text.
+enum TranscriptDocument {
+    struct Turn: Identifiable {
+        let id: Int
+        let text: AttributedString
+        let isHeading: Bool
+    }
+
+    static func turns(from text: String) -> [Turn] {
+        text.split(separator: "\n", omittingEmptySubsequences: true).enumerated().map { i, raw in
+            var line = String(raw)
+            let heading = line.hasPrefix("#")
+            if heading { line = line.drop { $0 == "#" }.trimmingCharacters(in: .whitespaces) }
+            let attributed = (try? AttributedString(markdown: line)) ?? AttributedString(line)
+            return Turn(id: i, text: attributed, isHeading: heading)
+        }
+    }
+}
+
+struct TranscriptView: View {
+    let url: URL
+    @State private var turns: [TranscriptDocument.Turn]?
+
+    var body: some View {
+        Group {
+            if let turns {
+                ScrollView {
+                    LazyVStack(alignment: .leading, spacing: 10) {
+                        ForEach(turns) { t in
+                            Text(t.text).font(t.isHeading ? .title3.weight(.semibold) : .body)
+                                .textSelection(.enabled)
+                                .frame(maxWidth: .infinity, alignment: .leading)
+                        }
+                    }
+                    .padding(16)
+                }
+            } else {
+                ProgressView().frame(maxWidth: .infinity, maxHeight: .infinity)
+            }
+        }
+        .task(id: url) {
+            let url = url
+            turns = await Task.detached {
+                TranscriptDocument.turns(from: (try? String(contentsOf: url, encoding: .utf8)) ?? "")
+            }.value
+        }
     }
 }

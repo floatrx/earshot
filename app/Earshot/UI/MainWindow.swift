@@ -67,7 +67,8 @@ struct MainWindow: View {
     private func poll() async {
         while !Task.isCancelled {
             if let project {
-                meetings = model.meetings.meetings(in: project)
+                let fresh = model.meetings.meetings(in: project)
+                if fresh != meetings { meetings = fresh }   // no re-render when nothing changed
                 if meeting == nil || !meetings.contains(where: { $0.url == meeting }) { meeting = meetings.first?.url }
             }
             try? await Task.sleep(for: .seconds(2))
