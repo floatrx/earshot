@@ -7,3 +7,11 @@ __pycache__/
 app/Earshot.xcodeproj/
 xcuserdata/
 app/Signing.xcconfig
+
+# Local AI-agent notes and planning (per developer, never shared)
+CLAUDE.md
+CLAUDE.local.md
+AGENTS.md
+GEMINI.md
+.claude/
+.work/
