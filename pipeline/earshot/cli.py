@@ -5,6 +5,8 @@ Exit codes: 0 done · 75 a retryable failure (network, 5xx, 429, timeout) · 1 a
 from __future__ import annotations
 
 import argparse
+import contextlib
+import fcntl
 import json
 import os
 import pwd
@@ -123,8 +125,32 @@ def _retryable(e: BaseException) -> bool:
     return isinstance(e, (TimeoutError, ConnectionError))
 
 
+@contextlib.contextmanager
+def meeting_lock(d: Path):
+    """An exclusive, non-blocking lock per meeting, so the app and a terminal never run it twice."""
+    work = Path(d) / "work"
+    work.mkdir(exist_ok=True)
+    with open(work / "pipeline.lock", "w") as fh:
+        try:
+            fcntl.flock(fh, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except BlockingIOError:
+            yield False
+            return
+        try:
+            yield True
+        finally:
+            fcntl.flock(fh, fcntl.LOCK_UN)
+
+
 def process(d: Path, from_step: str | None = None) -> int:
-    d = Path(d)
+    with meeting_lock(d) as locked:
+        if not locked:
+            print("earshot: this meeting is already being processed", file=sys.stderr)
+            return EXIT_RETRY
+        return _process(Path(d), from_step)
+
+
+def _process(d: Path, from_step: str | None) -> int:
     st = Status.load(d)
     if from_step:
         st.reset_from(from_step)

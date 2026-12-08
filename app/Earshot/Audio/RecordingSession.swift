@@ -1,0 +1,101 @@
+import AVFoundation
+import Foundation
+import Observation
+
+/// One recording: the mic and the system (or call-app) tap, written to the meeting folder.
+@MainActor @Observable
+final class RecordingSession {
+    struct Active {
+        let dir: URL
+        let project: String
+        let bundleId: String
+        let startedAt: Date
+    }
+
+    private(set) var active: Active?
+    private(set) var micLevel: Float = 0
+    private(set) var systemLevel: Float = 0
+    private(set) var elapsed: TimeInterval = 0
+    var lastError: String?
+
+    private var mic: MicRecorder?
+    private var tap: ProcessTap?
+    private var writers: [String: TrackWriter] = [:]
+    private var ticker: Timer?
+
+    var isRecording: Bool { active != nil }
+
+    /// Seconds from the earliest first buffer, per track. A track with no buffer gets 0.
+    nonisolated static func offsets(firstHostSeconds: [String: Double]) -> [String: Double] {
+        let start = firstHostSeconds.values.filter { $0 > 0 }.min() ?? 0
+        return firstHostSeconds.mapValues { $0 > 0 ? $0 - start : 0 }
+    }
+
+    func start(project: String, appName: String, bundleId: String, mode: MeetingMode,
+               target: ProcessTap.Target, model: AppModel) async {
+        guard active == nil else { return }
+        lastError = nil
+        guard await MicRecorder.requestAccess() else {
+            lastError = "Немає доступу до мікрофона: Системні параметри → Приватність → Мікрофон."
+            return
+        }
+        do {
+            let dir = try model.meetings.createMeeting(project: project, appName: appName, bundleId: bundleId,
+                                                        mode: mode, ownerName: model.settings.ownerName)
+            let mic = MicRecorder()
+            let micWriter = try TrackWriter(url: dir.appendingPathComponent("mic.caf"), sampleRate: mic.sampleRate)
+            let tap = ProcessTap()
+            let format = try tap.prepare(target)
+            let sysWriter = try TrackWriter(url: dir.appendingPathComponent("system.caf"), sampleRate: format.sampleRate)
+            try mic.start(writer: micWriter)
+            try tap.start(format: format, writer: sysWriter)
+            self.mic = mic
+            self.tap = tap
+            writers = ["mic": micWriter, "system": sysWriter]
+            active = Active(dir: dir, project: project, bundleId: bundleId, startedAt: Date())
+            try? model.projects.rememberBundleId(bundleId, for: project)
+            ticker = Timer.scheduledTimer(withTimeInterval: 0.1, repeats: true) { [weak self] _ in
+                MainActor.assumeIsolated { self?.tick() }
+            }
+        } catch {
+            cleanup()
+            lastError = "Не вдалося почати запис: \(error.localizedDescription)"
+        }
+    }
+
+    private func tick() {
+        guard let active else { return }
+        elapsed = Date().timeIntervalSince(active.startedAt)
+        micLevel = writers["mic"]?.level ?? 0
+        systemLevel = writers["system"]?.level ?? 0
+    }
+
+    /// Stops both tracks, writes `endedAt` and the track offsets, and returns the meeting folder.
+    @discardableResult
+    func stop(model: AppModel) -> URL? {
+        guard let active else { return nil }
+        let hosts = writers.mapValues { HostTime.seconds($0.firstHostTime) }
+        cleanup()
+        let offsets = Self.offsets(firstHostSeconds: hosts)
+        try? model.meetings.update(active.dir) { m in
+            m.endedAt = ISODate.string()
+            m.trackStartOffsets = offsets
+        }
+        self.active = nil
+        return active.dir
+    }
+
+    private func cleanup() {
+        ticker?.invalidate()
+        ticker = nil
+        mic?.stop()
+        tap?.stop()
+        writers.values.forEach { $0.close() }
+        mic = nil
+        tap = nil
+        writers = [:]
+        micLevel = 0
+        systemLevel = 0
+        elapsed = 0
+    }
+}

@@ -114,3 +114,11 @@ def test_only_me_meeting_completes_without_badge(tmp_path, monkeypatch):
     assert len(sent_files) == 1 and "mic" in sent_files[0]        # no API call for the silent system track
     assert (d / "summary.md").read_text().startswith("# Зустріч")
     assert "**[00:00] ME:** нотатка для себе" in (d / "transcript-raw.md").read_text()
+
+
+def test_second_run_on_same_meeting_exits_75_without_running_steps(meeting_dir, recorder):
+    with cli.meeting_lock(meeting_dir) as got:
+        assert got
+        assert cli.main([str(meeting_dir)]) == 75
+    assert recorder.calls == []
+    assert cli.main([str(meeting_dir)]) == 0          # lock released
