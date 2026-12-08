@@ -50,6 +50,19 @@ class Person:
 
 
 @dataclass
+class Teammate:
+    """One person in the meetings root's `people.json`: the same face and default role in every project."""
+    name: str
+    avatar: int | None = None
+    role: str | None = None
+    aliases: list[str] = field(default_factory=list)
+
+    def matches(self, name: str) -> bool:
+        key = name.strip().lower()
+        return key == self.name.strip().lower() or key in {a.strip().lower() for a in self.aliases}
+
+
+@dataclass
 class Project:
     version: int
     name: str
@@ -121,6 +134,23 @@ def load_project(path: Path) -> Project:
     data, p = _read(path, "project.json")
     people = [_build(Person, x, f"{p.name}.people", {"role", "note", "avatar"}) for x in data.get("people", [])]
     return _build(Project, {**data, "people": people}, p.name, {"people", "lastBundleIds", "icon", "color"})
+
+
+def load_people(meetings_root: Path) -> list[Teammate]:
+    """The directory of people; a missing file is an empty directory."""
+    path = Path(meetings_root) / "people.json"
+    if not path.exists():
+        return []
+    data, p = _read(path, "people.json")
+    out = [_build(Teammate, x, f"{p.name}.people", {"avatar", "role", "aliases"}) for x in data.get("people", [])]
+    _build(_PeopleFile, {**data, "people": out}, p.name)
+    return out
+
+
+@dataclass
+class _PeopleFile:
+    version: int
+    people: list
 
 
 def load_meeting(path: Path) -> Meeting:

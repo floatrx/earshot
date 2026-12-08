@@ -8,7 +8,7 @@ from datetime import datetime
 from pathlib import Path
 
 from . import llm
-from .contracts import Speakers, load_meeting, load_project, load_speakers, save_speakers
+from .contracts import Speakers, load_meeting, load_people, load_project, load_speakers, save_speakers
 from .merge import render_lines, speakers_of, turns_of, write_raw
 from .status import write_json_atomic
 from .transcribe import load_segments, save_segments
@@ -50,11 +50,28 @@ def _segments_path(d: Path) -> Path:
 
 
 def _roster(d: Path) -> str:
+    """Known people for the naming prompt: the project's roster (its roles win) plus the global directory."""
     path = d.parent / "project.json"
-    if not path.exists():
-        return "(empty)"
-    people = load_project(path).people
-    return "\n".join(f"- {p.name} ({p.role})" if p.role else f"- {p.name}" for p in people) or "(empty)"
+    project = load_project(path).people if path.exists() else []
+    people = load_people(d.parent.parent)
+    lines, seen = [], set()
+    for p in project:
+        t = next((t for t in people if t.matches(p.name)), None)
+        role = p.role or (t.role if t else None)
+        aliases = [a for a in (t.aliases if t else []) if a.strip().lower() != p.name.strip().lower()]
+        lines.append(_roster_line(p.name, role, aliases))
+        seen.add(p.name.strip().lower())
+        if t:
+            seen.add(t.name.strip().lower())
+    for t in people:
+        if t.name.strip().lower() not in seen:
+            lines.append(_roster_line(t.name, t.role, t.aliases))
+    return "\n".join(lines) or "(empty)"
+
+
+def _roster_line(name: str, role: str | None, aliases: list[str]) -> str:
+    extra = "; ".join(x for x in [role or "", ("also called " + ", ".join(aliases)) if aliases else ""] if x)
+    return f"- {name} ({extra})" if extra else f"- {name}"
 
 
 def label(sid: str, speakers: Speakers) -> str:

@@ -5,7 +5,7 @@ import base64
 from functools import cache
 from pathlib import Path
 
-from .contracts import Person
+from .contracts import Person, Teammate
 
 COUNT = 64
 DIR = Path(__file__).parent / "assets" / "avatars"
@@ -23,8 +23,11 @@ def index_for(name: str) -> int:
     return h % COUNT
 
 
-def face_for(name: str, roster: list[Person]) -> int:
-    """The roster's chosen face wins over the hash."""
+def face_for(name: str, roster: list[Person], people: list[Teammate] = ()) -> int:
+    """The directory's face wins, then an older per-project choice, then the name hash."""
+    for t in people:
+        if t.matches(name) and t.avatar is not None:
+            return t.avatar % COUNT
     for p in roster:
         if _key(p.name) == _key(name) and p.avatar is not None:
             return p.avatar % COUNT

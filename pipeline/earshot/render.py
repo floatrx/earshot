@@ -12,7 +12,7 @@ from pathlib import Path
 from markdown_it import MarkdownIt
 
 from . import avatars
-from .contracts import load_project, load_speakers
+from .contracts import load_people, load_project, load_speakers
 from .errors import StepError
 
 CHROME = "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome"
@@ -62,10 +62,11 @@ def _faces(d: Path) -> dict[str, int | None]:
     labels = json.loads(labels_file.read_text(encoding="utf-8")) if labels_file.exists() else {}
     project = d.parent / "project.json"
     roster = load_project(project).people if project.exists() else []
+    people = load_people(d.parent.parent)
     out: dict[str, int | None] = {}
     for sp in speakers.speakers:
         name = labels.get(sp.id) or label(sp.id, speakers)
-        out[name] = None if sp.unknown else avatars.face_for(name, roster)
+        out[name] = None if sp.unknown else avatars.face_for(name, roster, people)
     return out
 
 
