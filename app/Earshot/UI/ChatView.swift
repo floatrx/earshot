@@ -77,10 +77,7 @@ struct ChatView: View {
     }
 
     private func starters(_ s: ChatSession) -> some View {
-        let owner = model.settings.ownerName
-        let chips = scope == .call
-            ? ["Які задачі на \(owner)?", "Що вирішили?", "Напиши фоллоу-ап повідомлення команді", "Які питання лишились відкритими?"]
-            : ["Що зависло і чекає рішення?", "Хронологія рішень по проєкту", "Які задачі досі відкриті?", "Про що говорили останнім часом?"]
+        let chips = presets
         return VStack(alignment: .leading, spacing: 8) {
             Text(scope == .call ? "Запитай про цей дзвінок" : "Запитай про всі дзвінки проєкту")
                 .font(.headline)
@@ -91,8 +88,45 @@ struct ChatView: View {
         .padding(.vertical, 8)
     }
 
+    /// Starter questions; an even count, so the two-column grid has no hole.
+    private var presets: [String] {
+        let owner = model.settings.ownerName
+        return scope == .call ? [
+            "Які задачі на \(owner)?",
+            "Що вирішили?",
+            "Хто що пообіцяв і до коли?",
+            "Які питання лишились відкритими?",
+            "Які ризики й блокери згадували?",
+            "Які цифри, дати й терміни прозвучали?",
+            "Позиція кожного учасника — коротко",
+            "Конспект на 5 пунктів",
+            "Напиши фоллоу-ап повідомлення команді",
+            "Порядок денний наступного дзвінка",
+        ] : [
+            "Що зависло і чекає рішення?",
+            "Які задачі досі відкриті?",
+            "Хронологія рішень по проєкту",
+            "Хто за що відповідає?",
+            "Про що говорили останнім часом?",
+            "Що змінилось у планах з часом?",
+            "Які ризики й проблеми повторюються?",
+            "Які питання ставили найчастіше?",
+            "Статус-апдейт для клієнта",
+            "Порядок денний наступного синку",
+        ]
+    }
+
     private var inputBar: some View {
         HStack(spacing: 8) {
+            // The presets stay one click away after the first question.
+            Menu {
+                ForEach(presets, id: \.self) { q in Button(q) { ask(q) } }
+            } label: {
+                Label("Ідеї", systemImage: "sparkles")
+            }
+            .menuStyle(.borderlessButton).fixedSize()
+            .disabled(session?.running == true)
+            .help("Готові питання")
             TextField("Запитай…", text: $question, axis: .vertical)
                 .textFieldStyle(.plain).lineLimit(1...5).focused($focused)
                 .onSubmit { ask(question) }
