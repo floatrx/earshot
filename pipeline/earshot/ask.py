@@ -8,12 +8,15 @@ from __future__ import annotations
 import argparse
 import json
 import os
+import signal
 import subprocess
 import sys
 import tempfile
+import threading
 from pathlib import Path
 
 from . import claude, usage
+from .secrets import redact
 from .contracts import ContractError, load_meeting, load_people, load_speakers
 from .status import now_iso, write_json_atomic
 
@@ -104,6 +107,47 @@ class AskError(Exception):
         self.retryable = retryable
 
 
+_child: subprocess.Popen | None = None   # the running claude/codex, killed on SIGTERM («Зупинити» in the app)
+
+
+def _kill(p: subprocess.Popen) -> None:
+    """Kills the CLI and everything it started (its own process group)."""
+    if p.poll() is None:
+        try:
+            os.killpg(p.pid, signal.SIGKILL)
+        except (ProcessLookupError, PermissionError):   # already gone (macOS answers EPERM for a dead group)
+            pass
+
+
+def _on_term(signum, frame):
+    if _child is not None:
+        _kill(_child)
+    sys.exit(128 + signum)
+
+
+def _spawn(argv: list[str], cwd: Path, env: dict | None, prompt: str, err) -> subprocess.Popen:
+    """Starts the CLI with the prompt on stdin; stderr goes to a file so a chatty child never blocks on a pipe."""
+    global _child
+    try:
+        p = subprocess.Popen(argv, cwd=cwd, env=env, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=err,
+                             text=True, start_new_session=True)
+    except FileNotFoundError as e:
+        raise AskError(f"{Path(argv[0]).name} не знайдено", False) from e
+    _child = p
+    try:
+        p.stdin.write(prompt)
+        p.stdin.close()
+    except BrokenPipeError:
+        pass   # the child exited early; its exit code and stderr tell why
+    return p
+
+
+def _tail(err) -> str:
+    err.seek(0)
+    lines = [ln.strip() for ln in err.read().splitlines() if ln.strip()]
+    return redact(lines[-1])[:200] if lines else ""
+
+
 def run_claude(prompt: str, cwd: Path, read_files: bool, out=sys.stdout) -> str:
     """Streams text deltas to `out`; returns the full answer. Read is the only tool, and only in project scope."""
     path = claude.claude_cli_path()
@@ -112,29 +156,38 @@ def run_claude(prompt: str, cwd: Path, read_files: bool, out=sys.stdout) -> str:
     argv = [path, "-p", "--setting-sources", "project", "--tools", "Read" if read_files else "",
             "--no-session-persistence", "--output-format", "stream-json", "--include-partial-messages", "--verbose"]
     env = {k: v for k, v in os.environ.items() if k not in ("ANTHROPIC_API_KEY", "ANTHROPIC_AUTH_TOKEN")}
-    p = subprocess.Popen(argv, cwd=cwd, env=env, stdin=subprocess.PIPE, stdout=subprocess.PIPE,
-                         stderr=subprocess.PIPE, text=True)
-    p.stdin.write(prompt)
-    p.stdin.close()
-    streamed, result, error = [], None, None
-    for line in p.stdout:
+    streamed, result, is_err, status = [], None, False, None
+    with tempfile.TemporaryFile("w+") as err:
+        p = _spawn(argv, cwd, env, prompt, err)
+        watchdog = threading.Timer(TIMEOUT, _kill, (p,))   # a hung CLI never blocks the stream loop forever
+        watchdog.start()
         try:
-            e = json.loads(line)
-        except ValueError:
-            continue
-        if e.get("type") == "stream_event":
-            delta = (e.get("event") or {}).get("delta") or {}
-            if delta.get("type") == "text_delta":
-                streamed.append(delta["text"])
-                out.write(delta["text"])
-                out.flush()
-        elif e.get("type") == "result":
-            if e.get("is_error"):
-                error = e.get("api_error_status")
-            result = e.get("result")
-    p.wait(timeout=TIMEOUT)
-    if p.returncode != 0 or error is not None:
-        raise AskError(f"claude -p: помилка ({error or p.returncode})", retryable=error in (None, 429) or (error or 0) >= 500)
+            for line in p.stdout:
+                try:
+                    e = json.loads(line)
+                except ValueError:
+                    continue
+                if e.get("type") == "stream_event":
+                    delta = (e.get("event") or {}).get("delta") or {}
+                    if delta.get("type") == "text_delta":
+                        streamed.append(delta["text"])
+                        out.write(delta["text"])
+                        out.flush()
+                elif e.get("type") == "result":
+                    is_err, status, result = bool(e.get("is_error")), e.get("api_error_status"), e.get("result")
+            p.wait()
+        finally:
+            timed_out = not watchdog.is_alive() and p.returncode is not None and p.returncode < 0
+            watchdog.cancel()
+            if p.poll() is None:
+                _kill(p)
+                p.wait()
+        if timed_out:
+            raise AskError(f"claude -p: немає відповіді за {TIMEOUT // 60} хв", True)
+        if is_err or p.returncode != 0:
+            detail = str(result)[:200] if is_err and result else _tail(err) or f"код {p.returncode}"
+            retryable = status is None and not is_err or status == 429 or (status or 0) >= 500
+            raise AskError(f"claude -p: {redact(detail)}", retryable=retryable)
     return result if result is not None else "".join(streamed)
 
 
@@ -142,18 +195,21 @@ def run_codex(prompt: str, cwd: Path, out=sys.stdout) -> str:
     """Codex in a read-only sandbox; prints the final answer when it completes."""
     path = next((p for p in [os.environ.get("EARSHOT_CODEX"), "/opt/homebrew/bin/codex", "/usr/local/bin/codex"]
                  if p and Path(p).exists()), None) or "codex"
-    with tempfile.TemporaryDirectory(prefix="earshot-codex-") as tmp:
+    with tempfile.TemporaryDirectory(prefix="earshot-codex-") as tmp, tempfile.TemporaryFile("w+") as err:
         last = Path(tmp) / "last.txt"
         try:
-            p = subprocess.run([path, "exec", "--sandbox", "read-only", "--skip-git-repo-check", "--ephemeral",
-                                "-C", str(cwd), "--output-last-message", str(last), "-"],
-                               input=prompt, capture_output=True, text=True, timeout=TIMEOUT)
-        except FileNotFoundError as e:
+            p = _spawn([path, "exec", "--sandbox", "read-only", "--skip-git-repo-check", "--ephemeral",
+                        "-C", str(cwd), "--output-last-message", str(last), "-"], cwd, None, prompt, err)
+        except AskError as e:
             raise AskError("codex CLI не знайдено: встанови Codex (`brew install codex`) і увійди", False) from e
+        try:
+            p.wait(timeout=TIMEOUT)
         except subprocess.TimeoutExpired as e:
-            raise AskError("codex: час вийшов", True) from e
+            _kill(p)
+            p.wait()
+            raise AskError("codex: немає відповіді за 15 хв", True) from e
         if p.returncode != 0 or not last.exists():
-            raise AskError(f"codex exec: помилка (exit {p.returncode})", retryable=True)
+            raise AskError(f"codex exec: {_tail(err) or f'код {p.returncode}'}", retryable=True)
         answer = last.read_text(encoding="utf-8").strip()
     out.write(answer)
     out.flush()
@@ -184,6 +240,7 @@ def main(argv: list[str] | None = None) -> int:
     scope.add_argument("--project", type=Path)
     ap.add_argument("--provider", choices=["claude", "codex"], default=os.environ.get("EARSHOT_CHAT", "claude"))
     args = ap.parse_args(argv)
+    signal.signal(signal.SIGTERM, _on_term)
     question = sys.stdin.read()
     if not question.strip():
         print("порожнє питання", file=sys.stderr)

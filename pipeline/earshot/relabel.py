@@ -12,10 +12,6 @@ from .steps_text import _write, label, save_labels
 WARNING = re.compile(r"\A> ⚠️ Учасники не розпізнані: \d+\n\n")
 
 
-def _word(name: str) -> re.Pattern:
-    return re.compile(rf"(?<![\w]){re.escape(name)}(?![\w])")
-
-
 def relabel(d: Path) -> bool:
     """Returns False when there is nothing written yet (the normal pipeline will use the new names)."""
     d = Path(d)
@@ -29,19 +25,31 @@ def relabel(d: Path) -> bool:
     clean = clean_path.read_text(encoding="utf-8")
     summary = summary_path.read_text(encoding="utf-8") if summary_path.exists() else None
 
+    # One pass for all names: renaming one at a time breaks a swap (A→B, then B→A turns both into A).
+    renames: dict[str, str] = {}
+    rows: dict[str, str] = {}
     for sid, old in old_labels.items():
         sp = by_id.get(sid)
         if sp is None:
             continue
         new = label(sid, speakers)
-        if summary is not None and sp.role and not sp.unknown:
-            row = re.compile(rf"^\|\s*(\*\*)?{re.escape(old)}(\*\*)?\s*\|[^|\n]*\|", re.MULTILINE)
-            summary = row.sub(lambda _m: f"| **{new}** | {sp.role} |", summary)
-        if new == old:
-            continue
-        clean = _word(old).sub(new, clean)
+        if sp.role and not sp.unknown:
+            rows[old] = f"| **{new}** | {sp.role} |"
+        if new != old:
+            renames[old] = new
+    if summary is not None and rows:
+        row = re.compile(r"^\|\s*(?:\*\*)?(" + "|".join(map(re.escape, sorted(rows, key=len, reverse=True)))
+                         + r")(?:\*\*)?\s*\|[^|\n]*\|", re.MULTILINE)
+        summary = row.sub(lambda m: rows[m.group(1)], summary)
+    if renames:
+        names = re.compile(r"(?<![\w])(" + "|".join(map(re.escape, sorted(renames, key=len, reverse=True)))
+                           + r")(?![\w])")
+        # Rows already carry their new names: protect them from the text rename.
+        clean = names.sub(lambda m: renames[m.group(1)], clean)
         if summary is not None:
-            summary = _word(old).sub(new, summary)
+            new_rows = set(rows.values())
+            summary = "\n".join(line if line in new_rows else names.sub(lambda m: renames[m.group(1)], line)
+                                 for line in summary.split("\n"))
 
     _write(clean_path, clean)
     if summary is not None:

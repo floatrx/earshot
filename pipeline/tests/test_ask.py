@@ -78,3 +78,35 @@ def test_errors_map_to_exit_codes(call, tmp_path, monkeypatch, capsys):
     monkeypatch.setattr("sys.stdin", io.StringIO("Коли?"))
     assert ask.main(["--meeting", str(call)]) == 75
     assert not (call / "work" / "chat.json").exists()                           # a failed turn is not saved
+
+
+def test_error_result_without_status_is_not_saved_as_an_answer(call, tmp_path, monkeypatch):
+    """A not-logged-in CLI reports is_error with no api_error_status, sometimes with exit 0."""
+    monkeypatch.setattr(claude, "claude_cli_path", lambda: str(fake_claude(tmp_path, [
+        {"type": "result", "is_error": True, "api_error_status": None, "result": "Not logged in · Please run /login"}])))
+    with pytest.raises(ask.AskError) as e:
+        ask.ask("?", call, None, "claude", io.StringIO())
+    assert "Not logged in" in str(e.value) and not e.value.retryable
+    assert not (call / "work" / "chat.json").exists()
+
+
+def test_a_hung_cli_times_out_and_is_killed(call, tmp_path, monkeypatch):
+    script = tmp_path / "claude"
+    script.write_text("#!/bin/sh\ncat > /dev/null\nsleep 30\n", encoding="utf-8")
+    script.chmod(0o755)
+    monkeypatch.setattr(claude, "claude_cli_path", lambda: str(script))
+    monkeypatch.setattr(ask, "TIMEOUT", 1)
+    with pytest.raises(ask.AskError) as e:
+        ask.ask("?", call, None, "claude", io.StringIO())
+    assert e.value.retryable and "немає відповіді" in str(e.value)
+
+
+def test_a_cli_that_exits_before_reading_the_prompt_is_a_clean_error(call, tmp_path, monkeypatch):
+    script = tmp_path / "claude"
+    script.write_text("#!/bin/sh\necho 'boom: config broken' >&2\nexit 2\n", encoding="utf-8")
+    script.chmod(0o755)
+    monkeypatch.setattr(claude, "claude_cli_path", lambda: str(script))
+    monkeypatch.setattr(ask, "call_prompt", lambda *a: "x" * 2_000_000)   # far bigger than a pipe buffer
+    with pytest.raises(ask.AskError) as e:
+        ask.ask("?", call, None, "claude", io.StringIO())
+    assert "boom: config broken" in str(e.value)

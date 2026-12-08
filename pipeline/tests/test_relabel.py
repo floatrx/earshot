@@ -66,3 +66,24 @@ def test_clean_writes_label_map(meeting_dir, monkeypatch):
 
 def test_organizer_role_allowed():
     assert "Організатор" in steps_text.ROLES
+
+
+def test_swapping_two_names_keeps_them_apart(meeting_dir):
+    """A ↔ B: one pass over the text, so the second rename never rewrites the first."""
+    setup(meeting_dir)
+    (meeting_dir / "work/labels.json").write_text(json.dumps({"ME": "Андрій", "S1": "Тарас", "S2": "Оля"}, ensure_ascii=False))
+    (meeting_dir / "transcript-clean.md").write_text(
+        "**[00:01] Тарас:** привіт, Оле\n\n**[00:05] Оля:** привіт, Тарасе. Тарас молодець\n", encoding="utf-8")
+    (meeting_dir / "summary.md").write_text(
+        "| Хто | Роль |\n|---|---|\n| **Тарас** | PM |\n| **Оля** | Дизайнер |\n\n1. Тарас і Оля домовились.\n", encoding="utf-8")
+    sp = load_speakers(meeting_dir)
+    by = sp.by_id()
+    by["S1"].name, by["S1"].role, by["S1"].confirmed = "Оля", "Дизайнер", True
+    by["S2"].name, by["S2"].role, by["S2"].confirmed, by["S2"].confidence = "Тарас", "PM", True, 1.0
+    save_speakers(meeting_dir, sp)
+    relabel.relabel(meeting_dir)
+    clean = (meeting_dir / "transcript-clean.md").read_text(encoding="utf-8")
+    assert "**[00:01] Оля:**" in clean and "**[00:05] Тарас:**" in clean and "Оля молодець" in clean
+    summary = (meeting_dir / "summary.md").read_text(encoding="utf-8")
+    assert "| **Оля** | Дизайнер |" in summary and "| **Тарас** | PM |" in summary
+    assert "1. Оля і Тарас домовились." in summary
