@@ -31,6 +31,7 @@ struct RecordToolbar: ToolbarContent {
                     ForEach(projectNames, id: \.self) { Text($0).tag($0) }
                 }
                 .pickerStyle(.menu).fixedSize()
+                .padding(.horizontal, 6)
                 .help("Куди покласти запис")
             }
             ToolbarItem(placement: .primaryAction) {

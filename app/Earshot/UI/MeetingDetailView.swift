@@ -15,10 +15,6 @@ struct MeetingDetailView: View {
     var body: some View {
         VStack(spacing: 0) {
             header
-            Picker("", selection: $tab) {
-                ForEach(Tab.allCases, id: \.self) { Text($0.title).tag($0) }
-            }
-            .pickerStyle(.segmented).labelsHidden().padding(.horizontal, 16).padding(.bottom, 10)
             Divider()
             switch tab {
             case .summary: summary
@@ -27,6 +23,15 @@ struct MeetingDetailView: View {
             }
             Divider()
             footer
+        }
+        .toolbar {
+            // The tabs sit in the window toolbar, on one line with the project picker and «Записати».
+            ToolbarItem(placement: .principal) {
+                Picker("Вкладка", selection: $tab) {
+                    ForEach(Tab.allCases, id: \.self) { Text($0.title).tag($0) }
+                }
+                .pickerStyle(.segmented).labelsHidden().fixedSize()
+            }
         }
     }
 

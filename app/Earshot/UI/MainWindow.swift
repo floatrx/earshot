@@ -14,15 +14,18 @@ struct MainWindow: View {
         } content: {
             list
         } detail: {
-            if let ref = meetings.first(where: { $0.url == meeting }) {
-                MeetingDetailView(ref: ref)
-            } else {
-                ContentUnavailableView("Обери зустріч", systemImage: "text.bubble",
-                                       description: Text("Тут з'являться вижимка, транскрипт і учасники."))
+            Group {
+                if let ref = meetings.first(where: { $0.url == meeting }) {
+                    MeetingDetailView(ref: ref)
+                } else {
+                    ContentUnavailableView("Обери зустріч", systemImage: "text.bubble",
+                                           description: Text("Тут з'являться вижимка, транскрипт і учасники."))
+                }
             }
+            // In the detail column, so «Записати» lands at the trailing end, after the tabs.
+            .toolbar { RecordToolbar(model: model) }
         }
         .frame(minWidth: 960, minHeight: 600)
-        .toolbar { RecordToolbar(model: model) }
         .task(id: project) { [project] in await poll(project) }
         .onAppear {
             model.projects.reload()
