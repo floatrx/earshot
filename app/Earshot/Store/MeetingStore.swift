@@ -6,6 +6,8 @@ struct MeetingRef: Identifiable, Hashable {
     var status: StatusFile?
     var id: URL { url }
     var title: String { url.lastPathComponent }
+    /// What the call was about: the user's title, else the topic the pipeline recognised.
+    var subtitle: String? { [meeting?.title, meeting?.topic].compactMap { $0?.nonEmpty }.first }
     var startedAt: Date { meeting.flatMap { ISODate.date($0.startedAt) } ?? .distantPast }
 
     /// A recording that never got `endedAt` while its CAF files are still there: the app died mid-call.
@@ -57,6 +59,14 @@ final class MeetingStore {
                                   trackStartOffsets: tracks.mapValues { _ in 0 }, ownerName: ownerName)
         try ContractIO.save(meeting, to: url.appendingPathComponent("meeting.json"))
         return url
+    }
+
+    /// Saves the user's title and note; blank text clears the field (the topic shows again).
+    func rename(_ url: URL, title: String, description: String) throws {
+        try update(url) { m in
+            m.title = title.nonEmpty
+            m.description = description.nonEmpty
+        }
     }
 
     func update(_ url: URL, _ change: (inout MeetingFile) -> Void) throws {
@@ -166,5 +176,13 @@ extension MeetingStore {
             let (a, b) = (count[$0.id, default: 0], count[$1.id, default: 0])
             return a != b ? a > b : $0.name.localizedCompare($1.name) == .orderedAscending
         }
+    }
+}
+
+extension String {
+    /// The trimmed text, or nil when nothing is left.
+    var nonEmpty: String? {
+        let s = trimmingCharacters(in: .whitespacesAndNewlines)
+        return s.isEmpty ? nil : s
     }
 }

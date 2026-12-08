@@ -7,7 +7,7 @@ Meeting facts:
 - App: {app}
 - Participants (name — role):
 {participants}
-
+{owner_context}
 Structure (use these sections, in this order):
 1. A `#` title: «Зустріч «<short topic>» — вижимка й аналіз».
 2. A header line with project, date, length and the languages spoken; then a participants table (name + role).

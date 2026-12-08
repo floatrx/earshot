@@ -74,3 +74,13 @@ def test_telegram_skipped_without_secrets(ready, monkeypatch):
     monkeypatch.setattr(telegram.secrets, "telegram", lambda: None)
     monkeypatch.setattr(telegram.urllib.request, "urlopen", lambda *a, **k: pytest.fail("must not send"))
     assert telegram.send(ready, rerun=False) == "skipped"
+
+
+def test_caption_names_the_call_by_title_then_topic(ready):
+    m = json.loads((ready / "meeting.json").read_text())
+    m["topic"] = "Паттерн аналітики"
+    (ready / "meeting.json").write_text(json.dumps(m, ensure_ascii=False))
+    assert telegram.caption(ready, rerun=False) == "📝 Acme · 2026-12-08 · Паттерн аналітики · 62 хв"
+    m["title"] = "Синк з TL"
+    (ready / "meeting.json").write_text(json.dumps(m, ensure_ascii=False))
+    assert telegram.caption(ready, rerun=False) == "📝 Acme · 2026-12-08 · Синк з TL · 62 хв"

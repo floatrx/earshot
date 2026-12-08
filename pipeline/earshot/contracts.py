@@ -68,6 +68,13 @@ class Meeting:
     trackStartOffsets: dict[str, float]
     ownerName: str
     endedAt: str | None = None
+    title: str | None = None        # set by the user in the app; wins over topic
+    description: str | None = None  # the user's note; context for the summary
+    topic: str | None = None        # taken from the summary's title by the pipeline
+
+    @property
+    def display_title(self) -> str:
+        return self.title or self.topic or self.appName
 
 
 @dataclass
@@ -115,7 +122,7 @@ def load_project(path: Path) -> Project:
 
 def load_meeting(path: Path) -> Meeting:
     data, p = _read(path, "meeting.json")
-    m = _build(Meeting, data, p.name, {"endedAt"})
+    m = _build(Meeting, data, p.name, {"endedAt", "title", "description", "topic"})
     if m.mode not in ("call", "manual", "import"):
         raise ContractError(f"{p.name}: bad mode {m.mode!r}")
     if "system" not in m.tracks:

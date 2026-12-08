@@ -83,9 +83,57 @@ struct MeetingRow: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 4) {
             Text(ref.title).font(.body.weight(.medium)).lineLimit(1)
-            ChipView(chip: ref.chip(recordingDir: model.recorder.active?.dir))
+            if let subtitle = ref.subtitle {
+                Text(subtitle).font(.callout).foregroundStyle(.secondary).lineLimit(2)
+            }
+            let chip = ref.chip(recordingDir: model.recorder.active?.dir)
+            if chip != .done { ChipView(chip: chip) }
         }
         .padding(.vertical, 3)
+        .contextMenu {
+            Button("Перейменувати…") { renaming = true }
+        }
+        .sheet(isPresented: $renaming) { RenameMeetingSheet(ref: ref) }
+    }
+
+    @State private var renaming = false
+}
+
+/// The user's title and note for a call. Blank title → the recognised topic shows again.
+struct RenameMeetingSheet: View {
+    @Environment(AppModel.self) private var model
+    @Environment(\.dismiss) private var dismiss
+    let ref: MeetingRef
+    @State private var title = ""
+    @State private var note = ""
+    @State private var error: String?
+
+    var body: some View {
+        Form {
+            TextField("Назва", text: $title, prompt: Text(ref.meeting?.topic ?? ref.title))
+            TextField("Опис", text: $note, prompt: Text("Про що дзвінок, контекст для вижимки"), axis: .vertical)
+                .lineLimit(3...8)
+            if let error { Text(error).foregroundStyle(.red).font(.caption) }
+            HStack {
+                Spacer()
+                Button("Скасувати") { dismiss() }
+                Button("Зберегти", action: save).keyboardShortcut(.defaultAction)
+            }
+        }
+        .padding(20).frame(width: 440)
+        .onAppear {
+            title = ref.meeting?.title ?? ""
+            note = ref.meeting?.description ?? ""
+        }
+    }
+
+    private func save() {
+        do {
+            try model.meetings.rename(ref.url, title: title, description: note)
+            dismiss()
+        } catch {
+            self.error = "Не вдалося зберегти meeting.json."
+        }
     }
 }
 

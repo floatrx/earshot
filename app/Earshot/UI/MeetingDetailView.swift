@@ -5,6 +5,7 @@ struct MeetingDetailView: View {
     @Environment(AppModel.self) private var model
     let ref: MeetingRef
     @AppStorage("detailTab") private var tab = Tab.summary
+    @State private var renaming = false
 
     enum Tab: String, CaseIterable { case summary = "summary", transcript, speakers
         var title: String { [.summary: "Вижимка", .transcript: "Транскрипт", .speakers: "Учасники"][self]! }
@@ -31,14 +32,21 @@ struct MeetingDetailView: View {
     private var header: some View {
         HStack(alignment: .firstTextBaseline) {
             VStack(alignment: .leading, spacing: 2) {
-                Text(ref.title).font(.title3.weight(.semibold))
-                Text([ref.meeting?.project, ref.meeting?.appName].compactMap { $0 }.joined(separator: " · "))
+                Text(ref.subtitle ?? ref.title).font(.title3.weight(.semibold)).textSelection(.enabled)
+                Text([ref.meeting?.project, ref.subtitle == nil ? ref.meeting?.appName : ref.title]
+                    .compactMap { $0 }.joined(separator: " · "))
                     .font(.caption).foregroundStyle(.secondary)
+                if let note = ref.meeting?.description?.nonEmpty {
+                    Text(note).font(.callout).foregroundStyle(.secondary).padding(.top, 4).textSelection(.enabled)
+                }
             }
             Spacer()
+            Button { renaming = true } label: { Image(systemName: "pencil") }
+                .buttonStyle(.borderless).help("Перейменувати й додати опис")
             ChipView(chip: ref.chip(recordingDir: model.recorder.active?.dir))
         }
         .padding(16)
+        .sheet(isPresented: $renaming) { RenameMeetingSheet(ref: ref) }
     }
 
     @ViewBuilder private var summary: some View {

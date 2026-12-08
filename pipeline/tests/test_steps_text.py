@@ -162,3 +162,34 @@ def test_llm_provider_dispatch(tmp_path, monkeypatch):
     assert llm.default_provider() == "anthropic"
     monkeypatch.setattr(llm.secrets, "anthropic_key_or_none", lambda: None)
     assert llm.default_provider() == "openai"
+
+
+def test_summary_saves_topic_and_passes_the_owner_note(meeting, fake_llm):
+    (meeting / "transcript-clean.md").write_text("# Транскрипт\n\n**[00:00] Андрій:** привіт\n")
+    m = json.loads((meeting / "meeting.json").read_text())
+    m["title"], m["description"] = "Мій заголовок", "синк з TL про аналітику"
+    write_json(meeting / "meeting.json", m)
+    fake_llm.reply = "# Зустріч «Паттерн сторінок аналітики + звіти» — вижимка й аналіз\n\nтекст\n"
+    steps_text.summary(meeting)
+    saved = json.loads((meeting / "meeting.json").read_text())
+    assert saved["topic"] == "Паттерн сторінок аналітики + звіти"
+    assert saved["title"] == "Мій заголовок"          # the user's fields survive
+    assert "синк з TL про аналітику" in fake_llm.calls[0]["prompt"]
+
+
+def test_no_owner_note_leaves_no_placeholder(meeting, fake_llm):
+    (meeting / "transcript-clean.md").write_text("# Транскрипт\n")
+    fake_llm.reply = "# Зустріч\n\nтекст\n"
+    steps_text.summary(meeting)
+    assert "{owner_context}" not in fake_llm.calls[0]["prompt"]
+    assert "owner's note" not in fake_llm.calls[0]["prompt"]
+
+
+@pytest.mark.parametrize("md,topic", [
+    ("# Зустріч «A + B» — вижимка й аналіз\n", "A + B"),
+    ("> ⚠️ x\n\n# Зустріч «Синк» — вижимка\n", "Синк"),
+    ("# Інший заголовок\n", "Інший заголовок"),
+    ("без заголовка\n", None),
+])
+def test_topic_of(md, topic):
+    assert steps_text.topic_of(md) == topic

@@ -18,7 +18,7 @@ FILES = ("summary.pdf", "transcript-clean.pdf")
 
 def caption(d: Path, rerun: bool) -> str:
     m = load_meeting(d)
-    lines = [f"📝 {m.project} · {m.startedAt[:10]} · {m.appName} · {duration_label(d)}"]
+    lines = [f"📝 {m.project} · {m.startedAt[:10]} · {m.display_title} · {duration_label(d)}"]
     n = Status.load(d).unknownSpeakers
     if n:
         lines.append(f"⚠️ Учасники не розпізнані: {n}")

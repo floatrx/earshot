@@ -3,12 +3,14 @@ from __future__ import annotations
 
 import json
 import os
+import re
 from datetime import datetime
 from pathlib import Path
 
 from . import llm
 from .contracts import Speakers, load_meeting, load_project, load_speakers, save_speakers
 from .merge import render_lines, speakers_of, turns_of, write_raw
+from .status import write_json_atomic
 from .transcribe import load_segments, save_segments
 
 PROMPTS = Path(__file__).parent / "prompts"
@@ -156,8 +158,11 @@ def summary(d: Path) -> None:
         who = label(sp.id, speakers)
         role = "власник запису" if sp.id == "ME" else (sp.role if sp.role and not sp.unknown else "невідомо")
         lines.append(f"  - {who} — {role}")
+    note = (m.description or "").strip()
     prompt = _prompt("summary", project=m.project, date=m.startedAt[:10], duration=duration_label(d), app=m.appName,
                      participants="\n".join(lines),
+                     owner_context=f"- The owner's note about this call (context, not a source of facts): {note}\n"
+                     if note else "",
                      example=(PROMPTS / "summary-example.md").read_text(encoding="utf-8"),
                      transcript=(d / "transcript-clean.md").read_text(encoding="utf-8"))
     text = str(llm.run(prompt, d / "work", tier="smart")).strip() + "\n"
@@ -165,3 +170,24 @@ def summary(d: Path) -> None:
     if n:
         text = f"> ⚠️ Учасники не розпізнані: {n}\n\n" + text
     _write(d / "summary.md", text)
+    save_topic(d, topic_of(text))
+
+
+def topic_of(summary_md: str) -> str | None:
+    """The short topic from the summary's title «Зустріч «<topic>» — …», or the bare title."""
+    h1 = next((ln[2:].strip() for ln in summary_md.splitlines() if ln.startswith("# ")), None)
+    if not h1:
+        return None
+    m = re.match(r"Зустріч\s+«(.+)»\s+—", h1)
+    return (m.group(1) if m else h1).strip() or None
+
+
+def save_topic(d: Path, topic: str | None) -> None:
+    """Writes meeting.json.topic, keeping every other key (the app may have set a title meanwhile)."""
+    path = Path(d) / "meeting.json"
+    data = json.loads(path.read_text(encoding="utf-8"))
+    if topic:
+        data["topic"] = topic
+    else:
+        data.pop("topic", None)
+    write_json_atomic(path, data)

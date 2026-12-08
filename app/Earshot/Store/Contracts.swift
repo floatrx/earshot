@@ -70,6 +70,12 @@ struct MeetingFile: VersionedContract, Hashable {
     var tracks: [String: String]
     var trackStartOffsets: [String: Double]
     var ownerName: String
+    /// Set by the user; wins over `topic`.
+    var title: String?
+    /// The user's note about the call; context for the summary.
+    var description: String?
+    /// Taken from the summary's title by the pipeline.
+    var topic: String?
 }
 
 struct Sample: Codable, Hashable {
