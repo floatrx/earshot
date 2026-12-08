@@ -38,9 +38,14 @@ def test_telegram_none_without_files(home):
     assert secrets.telegram() is None
 
 
-def test_telegram_reads_both_files(home):
-    (home / ".config/secrets/claude-mate-bot.env").write_text("TG_CLAUDE_BOT_TOKEN=123:abc\n")
-    bot = home / "Projects/Floatrx/claude-bot"
-    bot.mkdir(parents=True)
-    (bot / ".env").write_text("OTHER=1\nOWNER_CHAT_ID=42\n")
+def test_telegram_from_its_config_file(home):
+    (home / ".config/secrets/earshot-telegram.env").write_text("EARSHOT_TELEGRAM_TOKEN=123:abc\nEARSHOT_TELEGRAM_CHAT_ID=42\n")
+    assert secrets.telegram() == ("123:abc", "42")
+
+
+def test_telegram_token_can_stay_in_the_bot_file(home):
+    (home / ".config/secrets/bot.env").write_text("TG_CLAUDE_BOT_TOKEN=123:abc\n")
+    (home / ".config/secrets/earshot-telegram.env").write_text(
+        f"EARSHOT_TELEGRAM_TOKEN_FILE={home}/.config/secrets/bot.env\n"
+        "EARSHOT_TELEGRAM_TOKEN_KEY=TG_CLAUDE_BOT_TOKEN\nEARSHOT_TELEGRAM_CHAT_ID=42\n")
     assert secrets.telegram() == ("123:abc", "42")

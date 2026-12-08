@@ -58,7 +58,17 @@ def anthropic_key_or_none() -> str | None:
 
 
 def telegram() -> tuple[str, str] | None:
-    """(bot token, chat id) for the owner's machine, or None when Telegram is not configured."""
-    token = read_env_file(_home() / ".config/secrets/claude-mate-bot.env").get("TG_CLAUDE_BOT_TOKEN")
-    chat = read_env_file(_home() / "Projects/Floatrx/claude-bot/.env").get("OWNER_CHAT_ID")
+    """(bot token, chat id), or None when Telegram is not configured (the step is then skipped).
+
+    Environment first, then ~/.config/secrets/earshot-telegram.env with EARSHOT_TELEGRAM_TOKEN and
+    EARSHOT_TELEGRAM_CHAT_ID. The token may instead stay in a bot's own env file, named by
+    EARSHOT_TELEGRAM_TOKEN_FILE (a KEY=VALUE file; the key is EARSHOT_TELEGRAM_TOKEN_KEY, default TG_BOT_TOKEN).
+    """
+    conf = read_env_file(_home() / ".config/secrets/earshot-telegram.env")
+    get = lambda k: os.environ.get(k) or conf.get(k)
+    token = get("EARSHOT_TELEGRAM_TOKEN")
+    if not token and get("EARSHOT_TELEGRAM_TOKEN_FILE"):
+        path = Path(get("EARSHOT_TELEGRAM_TOKEN_FILE")).expanduser()
+        token = read_env_file(path).get(get("EARSHOT_TELEGRAM_TOKEN_KEY") or "TG_BOT_TOKEN")
+    chat = get("EARSHOT_TELEGRAM_CHAT_ID")
     return (token, chat) if token and chat else None
