@@ -1,0 +1,5 @@
+// Copied to Signing.xcconfig (git-ignored) by scripts/build-app.sh. Ad-hoc signing: no Apple account needed.
+// To sign with your certificate instead: CODE_SIGN_IDENTITY = Apple Development, DEVELOPMENT_TEAM = <your team id>.
+CODE_SIGN_STYLE = Manual
+CODE_SIGN_IDENTITY = -
+DEVELOPMENT_TEAM =

@@ -1,7 +1,10 @@
-import sys; sys.path.insert(0, "/Users/floatrx/Library/Application Support/orca/claude-profiles/e68a570c-f772-467e-9556-f7f66bc33365/home/skills/create-glass-icon/scripts")
+import os, sys
+from pathlib import Path
+# The glass-icon builder (the `create-glass-icon` skill); point GLASS_ICON_LIB at its scripts/ folder.
+sys.path.insert(0, os.environ.get("GLASS_ICON_LIB", str(Path.home() / ".claude/skills/create-glass-icon/scripts")))
 from glass_icon import build_svg, PALETTE, rounded_rect, circle, bubble
 
-OUT = "/Users/floatrx/Projects/Floatrx/earshot/app/Design/icon"
+OUT = str(Path(__file__).parent)
 W = 'stroke="#FFFFFF" stroke-linecap="round" stroke-linejoin="round" fill="none"'
 
 def ear_body(dx=0, dy=0):

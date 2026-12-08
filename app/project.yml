@@ -4,13 +4,15 @@ options:
   deploymentTarget:
     macOS: "14.4"
   createIntermediateGroups: true
+# Signing lives in Signing.xcconfig (not in git): scripts/build-app.sh copies Signing.example.xcconfig
+# (ad-hoc, no Apple account needed) the first time. Put your own team there to sign with a certificate.
+configFiles:
+  Debug: Signing.xcconfig
+  Release: Signing.xcconfig
 settings:
   base:
     SWIFT_VERSION: "6.0"
     MACOSX_DEPLOYMENT_TARGET: "14.4"
-    DEVELOPMENT_TEAM: PVLKFQW3H8
-    CODE_SIGN_STYLE: Manual
-    CODE_SIGN_IDENTITY: "Apple Development"
     ENABLE_HARDENED_RUNTIME: YES
 targets:
   Earshot:
