@@ -18,8 +18,11 @@ struct MenuBarLabel: View {
         if model.recorder.isRecording {
             HStack(spacing: 4) {
                 Image(systemName: "record.circle.fill").symbolRenderingMode(.palette).foregroundStyle(.red)
-                Text(Duration.seconds(model.recorder.elapsed).formatted(.time(pattern: .minuteSecond)))
-                    .monospacedDigit()
+                // The status item drops font modifiers from a Text label, so its proportional digits made
+                // the item jitter every second. A rendered template image keeps tabular digits and still
+                // follows the menu bar's light/dark tint.
+                Image(nsImage: MenuBarTimer.image(Duration.seconds(model.recorder.elapsed)
+                    .formatted(.time(pattern: .minuteSecond))))
             }
         } else if model.runner.current != nil {
             Image(systemName: "waveform.badge.ellipsis")
@@ -192,5 +195,23 @@ struct MissingToolsBanner: View {
             }
         }
         .font(.caption)
+    }
+}
+
+/// Renders the menu-bar timer as a template image with tabular digits; cached per string.
+@MainActor
+enum MenuBarTimer {
+    private static var cache: (String, NSImage)?
+
+    static func image(_ text: String) -> NSImage {
+        if let cache, cache.0 == text { return cache.1 }
+        let renderer = ImageRenderer(content: Text(text)
+            .font(.system(size: 13, weight: .regular).monospacedDigit())
+            .foregroundStyle(.black))
+        renderer.scale = NSScreen.main?.backingScaleFactor ?? 2
+        let image = renderer.nsImage ?? NSImage()
+        image.isTemplate = true
+        cache = (text, image)
+        return image
     }
 }
