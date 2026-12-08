@@ -1,0 +1,102 @@
+import Foundation
+import Observation
+
+enum LLMProvider: String, CaseIterable, Identifiable {
+    case auto, claudeCLI = "claude-cli", anthropic, openai
+    var id: String { rawValue }
+    var title: String {
+        switch self {
+        case .auto: "Автоматично"
+        case .claudeCLI: "Claude CLI (підписка)"
+        case .anthropic: "Anthropic API"
+        case .openai: "OpenAI"
+        }
+    }
+}
+
+enum SecretKey: String, CaseIterable {
+    case openai, anthropic
+    var envName: String { self == .openai ? "OPENAI_API_KEY" : "ANTHROPIC_API_KEY" }
+}
+
+/// User settings (UserDefaults) plus keys (Keychain).
+@MainActor @Observable
+final class AppSettings {
+    private let defaults: UserDefaults
+
+    var ownerName: String { didSet { defaults.set(ownerName, forKey: "ownerName") } }
+    var meetingsRoot: URL { didSet { defaults.set(meetingsRoot.path, forKey: "meetingsRoot") } }
+    var pipelineDir: URL { didSet { defaults.set(pipelineDir.path, forKey: "pipelineDir") } }
+    var provider: LLMProvider { didSet { defaults.set(provider.rawValue, forKey: "llmProvider") } }
+    private(set) var savedKeys: Set<SecretKey> = []
+
+    init(defaults: UserDefaults = .standard) {
+        self.defaults = defaults
+        ownerName = defaults.string(forKey: "ownerName") ?? Self.defaultOwnerName()
+        meetingsRoot = defaults.string(forKey: "meetingsRoot").map(URL.init(fileURLWithPath:))
+            ?? FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("Meetings")
+        pipelineDir = defaults.string(forKey: "pipelineDir").map(URL.init(fileURLWithPath:)) ?? Self.defaultPipelineDir()
+        provider = LLMProvider(rawValue: defaults.string(forKey: "llmProvider") ?? "") ?? .auto
+        savedKeys = Set(SecretKey.allCases.filter { Keychain.app.read($0.rawValue) != nil })
+    }
+
+    static func defaultOwnerName() -> String {
+        NSFullUserName().split(separator: " ").first.map(String.init) ?? NSUserName()
+    }
+
+    /// The pipeline copied into the app bundle, else the development checkout.
+    static func defaultPipelineDir() -> URL {
+        if let bundled = Bundle.main.resourceURL?.appendingPathComponent("pipeline"),
+           FileManager.default.fileExists(atPath: bundled.appendingPathComponent("pyproject.toml").path) {
+            return bundled
+        }
+        return FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("Projects/Floatrx/earshot/pipeline")
+    }
+
+    func saveKey(_ key: SecretKey, _ value: String) throws {
+        let trimmed = value.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { return }
+        try Keychain.app.save(trimmed, for: key.rawValue)
+        savedKeys.insert(key)
+    }
+
+    func deleteKey(_ key: SecretKey) {
+        Keychain.app.delete(key.rawValue)
+        savedKeys.remove(key)
+    }
+
+    /// Environment for `earshot-process`: keys go in env vars, never in arguments.
+    func pipelineEnvironment() -> [String: String] {
+        var env = ProcessInfo.processInfo.environment
+        env["PATH"] = "/opt/homebrew/bin:/usr/local/bin:\(env["PATH"] ?? "/usr/bin:/bin")"
+        env["EARSHOT_MEETINGS_ROOT"] = meetingsRoot.path
+        env["EARSHOT_OWNER"] = ownerName
+        if provider != .auto { env["EARSHOT_LLM"] = provider.rawValue }
+        for key in SecretKey.allCases {
+            if let value = Keychain.app.read(key.rawValue) { env[key.envName] = value }
+        }
+        return env
+    }
+}
+
+/// External tools the pipeline needs.
+enum DependencyCheck {
+    struct Missing: Hashable { let name: String; let install: String }
+
+    static func missing() -> [Missing] {
+        var out: [Missing] = []
+        if find("uv") == nil { out.append(Missing(name: "uv", install: "brew install uv")) }
+        if find("ffmpeg") == nil { out.append(Missing(name: "ffmpeg", install: "brew install ffmpeg")) }
+        if !FileManager.default.fileExists(atPath: "/Applications/Google Chrome.app") {
+            out.append(Missing(name: "Google Chrome", install: "brew install --cask google-chrome"))
+        }
+        return out
+    }
+
+    static func find(_ tool: String) -> String? {
+        let home = FileManager.default.homeDirectoryForCurrentUser.path
+        return ["/opt/homebrew/bin", "/usr/local/bin", "\(home)/.local/bin", "/usr/bin"]
+            .map { "\($0)/\(tool)" }
+            .first { FileManager.default.isExecutableFile(atPath: $0) }
+    }
+}

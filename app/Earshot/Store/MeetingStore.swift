@@ -1,0 +1,68 @@
+import Foundation
+
+struct MeetingRef: Identifiable, Hashable {
+    var url: URL
+    var meeting: MeetingFile?
+    var status: StatusFile?
+    var id: URL { url }
+    var title: String { url.lastPathComponent }
+    var startedAt: Date { meeting.flatMap { ISODate.date($0.startedAt) } ?? .distantPast }
+
+    /// A recording that never got `endedAt` while its CAF files are still there: the app died mid-call.
+    var isInterrupted: Bool {
+        guard let m = meeting, m.mode != .import, m.endedAt == nil else { return false }
+        return m.tracks.values.contains { FileManager.default.fileExists(atPath: url.appendingPathComponent($0).path) }
+    }
+}
+
+/// Meeting folders: `<root>/<Project>/<yyyy-MM-dd HHmm App>/`.
+@MainActor
+final class MeetingStore {
+    var root: URL
+
+    init(root: URL) { self.root = root }
+
+    func meetings(in project: String) -> [MeetingRef] {
+        let dir = root.appendingPathComponent(project)
+        let urls = (try? FileManager.default.contentsOfDirectory(at: dir, includingPropertiesForKeys: nil,
+                                                                 options: [.skipsHiddenFiles])) ?? []
+        return urls.compactMap(load).sorted { $0.startedAt > $1.startedAt }
+    }
+
+    func load(_ url: URL) -> MeetingRef? {
+        let file = url.appendingPathComponent("meeting.json")
+        guard FileManager.default.fileExists(atPath: file.path) else { return nil }
+        return MeetingRef(url: url, meeting: try? ContractIO.load(MeetingFile.self, from: file),
+                          status: try? ContractIO.load(StatusFile.self, from: url.appendingPathComponent("status.json")))
+    }
+
+    /// Creates the folder and its `meeting.json`. A name collision adds ` (2)`, ` (3)`, …
+    func createMeeting(project: String, appName: String, bundleId: String, mode: MeetingMode,
+                       ownerName: String, at date: Date = Date()) throws -> URL {
+        let fmt = DateFormatter()
+        fmt.locale = Locale(identifier: "en_US_POSIX")
+        fmt.dateFormat = "yyyy-MM-dd HHmm"
+        let base = "\(fmt.string(from: date)) \(appName.replacingOccurrences(of: "/", with: "-"))"
+        let parent = root.appendingPathComponent(project)
+        var url = parent.appendingPathComponent(base)
+        var n = 2
+        while FileManager.default.fileExists(atPath: url.path) {
+            url = parent.appendingPathComponent("\(base) (\(n))")
+            n += 1
+        }
+        try FileManager.default.createDirectory(at: url, withIntermediateDirectories: true)
+        let tracks = mode == .import ? ["system": "system.caf"] : ["mic": "mic.caf", "system": "system.caf"]
+        let meeting = MeetingFile(project: project, appName: appName, bundleId: bundleId, mode: mode,
+                                  startedAt: ISODate.string(date), endedAt: nil, tracks: tracks,
+                                  trackStartOffsets: tracks.mapValues { _ in 0 }, ownerName: ownerName)
+        try ContractIO.save(meeting, to: url.appendingPathComponent("meeting.json"))
+        return url
+    }
+
+    func update(_ url: URL, _ change: (inout MeetingFile) -> Void) throws {
+        let file = url.appendingPathComponent("meeting.json")
+        var m = try ContractIO.load(MeetingFile.self, from: file)
+        change(&m)
+        try ContractIO.save(m, to: file)
+    }
+}

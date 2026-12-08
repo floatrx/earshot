@@ -1,0 +1,86 @@
+import Foundation
+import Observation
+
+struct Project: Identifiable, Hashable {
+    var name: String
+    var url: URL
+    var file: ProjectFile?
+    var meetingCount: Int
+    var id: String { name }
+    var isInbox: Bool { name == ProjectStore.inbox }
+}
+
+/// Projects are the folders under the meetings root; `project.json` holds the roster.
+@MainActor @Observable
+final class ProjectStore {
+    nonisolated static let inbox = "Inbox"
+    var root: URL { didSet { reload() } }
+    private(set) var projects: [Project] = []
+
+    init(root: URL) {
+        self.root = root
+        reload()
+    }
+
+    func reload() {
+        let fm = FileManager.default
+        let dirs = (try? fm.contentsOfDirectory(at: root, includingPropertiesForKeys: [.isDirectoryKey],
+                                                 options: [.skipsHiddenFiles])) ?? []
+        projects = dirs.filter { (try? $0.resourceValues(forKeys: [.isDirectoryKey]).isDirectory) == true }
+            .map { url in
+                let file = try? ContractIO.load(ProjectFile.self, from: url.appendingPathComponent("project.json"))
+                let count = ((try? fm.contentsOfDirectory(at: url, includingPropertiesForKeys: nil)) ?? [])
+                    .filter { fm.fileExists(atPath: $0.appendingPathComponent("meeting.json").path) }.count
+                return Project(name: url.lastPathComponent, url: url, file: file, meetingCount: count)
+            }
+            .sorted { ($0.isInbox ? 1 : 0, $0.name.lowercased()) < ($1.isInbox ? 1 : 0, $1.name.lowercased()) }
+    }
+
+    func project(named name: String) -> Project? { projects.first { $0.name == name } }
+
+    @discardableResult
+    func create(name: String) throws -> URL {
+        let clean = name.trimmingCharacters(in: .whitespacesAndNewlines).replacingOccurrences(of: "/", with: "-")
+        let url = root.appendingPathComponent(clean)
+        try FileManager.default.createDirectory(at: url, withIntermediateDirectories: true)
+        let file = url.appendingPathComponent("project.json")
+        if !FileManager.default.fileExists(atPath: file.path), clean != Self.inbox {
+            try ContractIO.save(ProjectFile(name: clean), to: file)
+        }
+        reload()
+        return url
+    }
+
+    /// Adds a person, or updates the role of the person with the same name (case-insensitive).
+    func addPerson(_ person: Person, to projectName: String) throws {
+        try update(projectName) { file in
+            if let i = file.people.firstIndex(where: { $0.id == person.id }) {
+                if let role = person.role { file.people[i].role = role }
+            } else {
+                file.people.append(person)
+            }
+        }
+    }
+
+    func rememberBundleId(_ bundleId: String, for projectName: String) throws {
+        guard !bundleId.isEmpty else { return }
+        try update(projectName) { file in
+            file.lastBundleIds.removeAll { $0 == bundleId }
+            file.lastBundleIds.insert(bundleId, at: 0)
+        }
+    }
+
+    /// The project last used with this app, for the record prompt's preselection.
+    func lastProject(for bundleId: String) -> String? {
+        projects.first { $0.file?.lastBundleIds.first == bundleId }?.name
+            ?? projects.first { $0.file?.lastBundleIds.contains(bundleId) == true }?.name
+    }
+
+    private func update(_ projectName: String, _ change: (inout ProjectFile) -> Void) throws {
+        let url = root.appendingPathComponent(projectName).appendingPathComponent("project.json")
+        var file = (try? ContractIO.load(ProjectFile.self, from: url)) ?? ProjectFile(name: projectName)
+        change(&file)
+        try ContractIO.save(file, to: url)
+        reload()
+    }
+}

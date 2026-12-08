@@ -1,0 +1,47 @@
+name: Earshot
+options:
+  bundleIdPrefix: net.floatrx
+  deploymentTarget:
+    macOS: "14.4"
+  createIntermediateGroups: true
+settings:
+  base:
+    SWIFT_VERSION: "6.0"
+    MACOSX_DEPLOYMENT_TARGET: "14.4"
+    DEVELOPMENT_TEAM: PVLKFQW3H8
+    CODE_SIGN_STYLE: Manual
+    CODE_SIGN_IDENTITY: "Apple Development"
+    ENABLE_HARDENED_RUNTIME: YES
+targets:
+  Earshot:
+    type: application
+    platform: macOS
+    sources: [Earshot]
+    settings:
+      base:
+        PRODUCT_NAME: earshot
+        PRODUCT_BUNDLE_IDENTIFIER: net.floatrx.earshot
+        INFOPLIST_FILE: Earshot/Info.plist
+        CODE_SIGN_ENTITLEMENTS: Earshot/Earshot.entitlements
+        MARKETING_VERSION: "0.1.0"
+        CURRENT_PROJECT_VERSION: "1"
+  EarshotTests:
+    type: bundle.unit-test
+    platform: macOS
+    sources: [EarshotTests]
+    dependencies:
+      - target: Earshot
+    settings:
+      base:
+        GENERATE_INFOPLIST_FILE: YES
+        PRODUCT_BUNDLE_IDENTIFIER: net.floatrx.earshot.tests
+        TEST_HOST: "$(BUILT_PRODUCTS_DIR)/earshot.app/Contents/MacOS/earshot"
+        BUNDLE_LOADER: "$(TEST_HOST)"
+schemes:
+  Earshot:
+    build:
+      targets:
+        Earshot: all
+        EarshotTests: [test]
+    test:
+      targets: [EarshotTests]

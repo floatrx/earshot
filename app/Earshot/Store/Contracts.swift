@@ -1,0 +1,134 @@
+import Foundation
+
+// Codable mirrors of the JSON files shared with the pipeline (§ File contracts, version 1).
+
+enum ContractError: Error, LocalizedError {
+    case unsupportedVersion(file: String, version: Int)
+    var errorDescription: String? {
+        switch self {
+        case let .unsupportedVersion(file, version): "\(file): unsupported version \(version)"
+        }
+    }
+}
+
+protocol VersionedContract: Codable { var version: Int { get } }
+
+enum ContractIO {
+    static let version = 1
+
+    static func load<T: VersionedContract>(_ type: T.Type, from url: URL) throws -> T {
+        let value = try JSONDecoder().decode(T.self, from: Data(contentsOf: url))
+        guard value.version == version else {
+            throw ContractError.unsupportedVersion(file: url.lastPathComponent, version: value.version)
+        }
+        return value
+    }
+
+    /// Atomic write, pretty-printed, keys sorted, no escaped slashes or Unicode.
+    static func save<T: Encodable>(_ value: T, to url: URL) throws {
+        let encoder = JSONEncoder()
+        encoder.outputFormatting = [.prettyPrinted, .sortedKeys, .withoutEscapingSlashes]
+        try encoder.encode(value).write(to: url, options: .atomic)
+    }
+}
+
+struct Person: Codable, Hashable, Identifiable {
+    var name: String
+    var role: String?
+    var note: String = ""
+    var id: String { name.lowercased() }
+
+    init(name: String, role: String?, note: String = "") {
+        self.name = name; self.role = role; self.note = note
+    }
+
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        name = try c.decode(String.self, forKey: .name)
+        role = try c.decodeIfPresent(String.self, forKey: .role)
+        note = try c.decodeIfPresent(String.self, forKey: .note) ?? ""
+    }
+}
+
+struct ProjectFile: VersionedContract, Hashable {
+    var version = 1
+    var name: String
+    var people: [Person] = []
+    var lastBundleIds: [String] = []
+}
+
+enum MeetingMode: String, Codable, Hashable { case call, manual, `import` }
+
+struct MeetingFile: VersionedContract, Hashable {
+    var version = 1
+    var project: String
+    var appName: String
+    var bundleId: String
+    var mode: MeetingMode
+    var startedAt: String
+    var endedAt: String?
+    var tracks: [String: String]
+    var trackStartOffsets: [String: Double]
+    var ownerName: String
+}
+
+struct Sample: Codable, Hashable {
+    var start: Double
+    var end: Double
+    var text: String
+}
+
+struct Speaker: Codable, Hashable, Identifiable {
+    static let unknownConfidence = 0.7
+    var id: String
+    var source: String
+    var name: String?
+    var role: String?
+    var confidence: Double
+    var confirmed: Bool
+    var talkSeconds: Double
+    var samples: [Sample] = []
+
+    var isUnknown: Bool { !confirmed && confidence < Self.unknownConfidence }
+}
+
+struct SpeakersFile: VersionedContract, Hashable {
+    var version = 1
+    var speakers: [Speaker]
+}
+
+enum StepState: String, Codable { case pending, running, done, failed }
+
+struct StepStatus: Codable, Hashable {
+    var state: StepState
+    var at: String?
+    var error: String?
+    var retryable: Bool?
+    var skipped: Bool?
+}
+
+struct StatusFile: VersionedContract, Hashable {
+    static let steps = ["encode", "transcribe", "merge", "clean", "summary", "render", "telegram"]
+    var version = 1
+    var steps: [String: StepStatus]
+    var unknownSpeakers: Int = 0
+    var telegramSentVersion: Int = 0
+
+    /// The first step that is not done, in pipeline order.
+    var firstPending: String? { Self.steps.first { steps[$0]?.state != .done } }
+    var isDone: Bool { firstPending == nil }
+    var failed: (step: String, status: StepStatus)? {
+        Self.steps.lazy.compactMap { s in self.steps[s].flatMap { $0.state == .failed ? (s, $0) : nil } }.first
+    }
+}
+
+enum ISODate {
+    static func string(_ date: Date = Date()) -> String {
+        let f = ISO8601DateFormatter()
+        f.timeZone = .current
+        f.formatOptions = [.withInternetDateTime]
+        return f.string(from: date)
+    }
+
+    static func date(_ s: String) -> Date? { ISO8601DateFormatter().date(from: s) }
+}
