@@ -126,7 +126,7 @@ def clean(d: Path) -> None:
     _write(d / "transcript-clean.md", _title(d, "Транскрипт") + "\n\n".join(parts) + "\n")
 
 
-def _duration(d: Path) -> str:
+def duration_label(d: Path) -> str:
     m = load_meeting(d)
     seconds = 0.0
     if m.endedAt:
@@ -146,7 +146,7 @@ def summary(d: Path) -> None:
         who = label(sp.id, speakers)
         role = "власник запису" if sp.id == "ME" else (sp.role if sp.role and not sp.unknown else "невідомо")
         lines.append(f"  - {who} — {role}")
-    prompt = _prompt("summary", project=m.project, date=m.startedAt[:10], duration=_duration(d), app=m.appName,
+    prompt = _prompt("summary", project=m.project, date=m.startedAt[:10], duration=duration_label(d), app=m.appName,
                      participants="\n".join(lines),
                      example=(PROMPTS / "summary-example.md").read_text(encoding="utf-8"),
                      transcript=(d / "transcript-clean.md").read_text(encoding="utf-8"))

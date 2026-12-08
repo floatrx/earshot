@@ -1,0 +1,76 @@
+import io
+import json
+import urllib.error
+
+import pytest
+
+from earshot import telegram
+from earshot.errors import StepError
+from earshot.status import Status
+
+
+@pytest.fixture
+def ready(meeting_dir, monkeypatch):
+    for name in ("summary.pdf", "transcript-clean.pdf"):
+        (meeting_dir / name).write_bytes(b"%PDF-1.4 test")
+    monkeypatch.setattr(telegram.secrets, "telegram", lambda: ("123456:SECRET-token", "42"))
+    return meeting_dir
+
+
+def unknown(d, n):
+    st = Status.load(d)
+    st.unknownSpeakers = n
+    st.save()
+
+
+def test_caption_with_unknown_count(ready):
+    unknown(ready, 2)
+    cap = telegram.caption(ready, rerun=False)
+    assert cap.splitlines()[0] == "📝 Acme · 2026-12-08 · Zoom · 62 хв"
+    assert cap.splitlines()[1] == "⚠️ Учасники не розпізнані: 2"
+
+
+def test_caption_without_unknown_has_one_line(ready):
+    assert telegram.caption(ready, rerun=False) == "📝 Acme · 2026-12-08 · Zoom · 62 хв"
+
+
+def test_caption_rerun_prefix(ready):
+    assert telegram.caption(ready, rerun=True).startswith("🔄 Оновлено: учасників названо\n📝 Acme")
+
+
+def test_send_posts_two_documents_and_bumps_version(ready, monkeypatch):
+    sent = []
+
+    class Resp(io.BytesIO):
+        def __enter__(self): return self
+        def __exit__(self, *a): return False
+
+    def fake_urlopen(req, timeout):
+        sent.append((req.full_url, req.data))
+        return Resp(json.dumps({"ok": True}).encode())
+
+    monkeypatch.setattr(telegram.urllib.request, "urlopen", fake_urlopen)
+    assert telegram.send(ready, rerun=False) == "sent"
+    assert [u.rsplit("/", 1)[1] for u, _ in sent] == ["sendDocument", "sendDocument"]
+    assert b'filename="summary.pdf"' in sent[0][1] and b'filename="transcript-clean.pdf"' in sent[1][1]
+    assert "📝 Acme".encode() in sent[0][1]
+    assert Status.load(ready).telegramSentVersion == 1
+
+
+def test_send_error_is_redacted(ready, monkeypatch):
+    url = "https://api.telegram.org/bot123456:SECRET-token/sendDocument"
+
+    def boom(req, timeout):
+        raise urllib.error.HTTPError(url, 502, f"Bad Gateway at {url}", {}, io.BytesIO(b"{}"))
+
+    monkeypatch.setattr(telegram.urllib.request, "urlopen", boom)
+    with pytest.raises(StepError) as e:
+        telegram.send(ready, rerun=False)
+    assert "SECRET" not in str(e.value) and "123456" not in str(e.value)
+    assert e.value.retryable
+
+
+def test_telegram_skipped_without_secrets(ready, monkeypatch):
+    monkeypatch.setattr(telegram.secrets, "telegram", lambda: None)
+    monkeypatch.setattr(telegram.urllib.request, "urlopen", lambda *a, **k: pytest.fail("must not send"))
+    assert telegram.send(ready, rerun=False) == "skipped"
