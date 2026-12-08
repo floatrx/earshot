@@ -36,6 +36,9 @@ targets:
           mkdir -p "$dest"
           rsync -a --delete --delete-excluded --exclude .venv --exclude __pycache__ --exclude .pytest_cache --exclude tests \
             "${PROJECT_DIR}/../pipeline/" "$dest/"
+          # Xcode does not track these files, so it would skip CodeSign and leave a stale seal:
+          # touching Info.plist (a CodeSign input) forces a re-sign after every copy.
+          touch "${TARGET_BUILD_DIR}/${INFOPLIST_PATH}"
   EarshotTests:
     type: bundle.unit-test
     platform: macOS
