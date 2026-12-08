@@ -4,6 +4,8 @@ struct MeetingRef: Identifiable, Hashable {
     var url: URL
     var meeting: MeetingFile?
     var status: StatusFile?
+    /// Named participants (ME first) for the list row.
+    var faces: [Face] = []
     var id: URL { url }
     var title: String { url.lastPathComponent }
     /// What the call was about: the user's title, else the topic the pipeline recognised.
@@ -28,14 +30,29 @@ final class MeetingStore {
         let dir = root.appendingPathComponent(project)
         let urls = (try? FileManager.default.contentsOfDirectory(at: dir, includingPropertiesForKeys: nil,
                                                                  options: [.skipsHiddenFiles])) ?? []
-        return urls.compactMap(load).sorted { $0.startedAt > $1.startedAt }
+        let roster = roster(of: project)
+        return urls.compactMap { load($0, roster: roster) }.sorted { $0.startedAt > $1.startedAt }
     }
 
-    func load(_ url: URL) -> MeetingRef? {
+    func roster(of project: String) -> [Person] {
+        let file = root.appendingPathComponent(project).appendingPathComponent("project.json")
+        return (try? ContractIO.load(ProjectFile.self, from: file))?.people ?? []
+    }
+
+    func load(_ url: URL, roster: [Person] = []) -> MeetingRef? {
         let file = url.appendingPathComponent("meeting.json")
         guard FileManager.default.fileExists(atPath: file.path) else { return nil }
+        let speakers = try? ContractIO.load(SpeakersFile.self, from: url.appendingPathComponent("speakers.json"))
         return MeetingRef(url: url, meeting: try? ContractIO.load(MeetingFile.self, from: file),
-                          status: try? ContractIO.load(StatusFile.self, from: url.appendingPathComponent("status.json")))
+                          status: try? ContractIO.load(StatusFile.self, from: url.appendingPathComponent("status.json")),
+                          faces: Self.faces(speakers, roster: roster))
+    }
+
+    /// Named, recognised speakers with their faces, ME first; unknown speakers are left out of the row.
+    static func faces(_ file: SpeakersFile?, roster: [Person]) -> [Face] {
+        let named = (file?.speakers ?? []).filter { !$0.isUnknown && ($0.name?.nonEmpty != nil) }
+            .sorted { ($0.id == "ME" ? 0 : 1, -$0.talkSeconds) < ($1.id == "ME" ? 0 : 1, -$1.talkSeconds) }
+        return named.map { s in Face(name: s.name!, index: Avatars.face(for: s.name!, roster: roster)) }
     }
 
     /// Creates the folder and its `meeting.json`. A name collision adds ` (2)`, ` (3)`, …

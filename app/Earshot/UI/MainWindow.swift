@@ -108,7 +108,12 @@ struct MeetingRow: View {
                 Text(subtitle).font(.callout).foregroundStyle(.secondary).lineLimit(2)
             }
             let chip = ref.chip(recordingDir: model.recorder.active?.dir)
-            if chip != .done { ChipView(chip: chip) }
+            if chip != .done || !ref.faces.isEmpty {
+                HStack(spacing: 8) {
+                    if !ref.faces.isEmpty { FaceStack(faces: ref.faces) }
+                    if chip != .done { ChipView(chip: chip) }
+                }
+            }
         }
         .padding(.vertical, 3)
         .draggable(ref.url)

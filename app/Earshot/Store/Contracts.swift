@@ -36,10 +36,12 @@ struct Person: Codable, Hashable, Identifiable {
     var name: String
     var role: String?
     var note: String = ""
+    /// A face index chosen with «Інше обличчя»; wins over the name hash.
+    var avatar: Int?
     var id: String { name.lowercased() }
 
-    init(name: String, role: String?, note: String = "") {
-        self.name = name; self.role = role; self.note = note
+    init(name: String, role: String?, note: String = "", avatar: Int? = nil) {
+        self.name = name; self.role = role; self.note = note; self.avatar = avatar
     }
 
     init(from decoder: Decoder) throws {
@@ -47,6 +49,7 @@ struct Person: Codable, Hashable, Identifiable {
         name = try c.decode(String.self, forKey: .name)
         role = try c.decodeIfPresent(String.self, forKey: .role)
         note = try c.decodeIfPresent(String.self, forKey: .note) ?? ""
+        avatar = try c.decodeIfPresent(Int.self, forKey: .avatar)
     }
 }
 

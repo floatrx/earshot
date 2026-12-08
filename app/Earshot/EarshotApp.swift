@@ -50,6 +50,7 @@ final class AppModel {
         projects = ProjectStore(root: settings.meetingsRoot)
         meetings = MeetingStore(root: settings.meetingsRoot)
         runner = PipelineRunner(settings: settings)
+        Avatars.directory = settings.pipelineDir.appendingPathComponent("earshot/assets/avatars")
         refreshInterrupted()
         // A unit-test host or a demo launch must never process the user's meetings.
         if ProcessInfo.processInfo.environment["XCTestConfigurationFilePath"] == nil, !Self.launchFlags.demo {

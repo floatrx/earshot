@@ -62,6 +62,18 @@ final class ProjectStore {
         }
     }
 
+    /// «Інше обличчя»: the next face for this person, remembered in the project roster.
+    func cycleAvatar(for name: String, in projectName: String, current: Int) throws {
+        let next = (current + 1) % Avatars.count
+        try update(projectName) { file in
+            if let i = file.people.firstIndex(where: { $0.id == name.lowercased() }) {
+                file.people[i].avatar = next
+            } else {
+                file.people.append(Person(name: name, role: nil, avatar: next))
+            }
+        }
+    }
+
     func setLook(icon: String?, color: String?, for projectName: String) throws {
         try update(projectName) { file in
             file.icon = icon

@@ -11,6 +11,7 @@ struct SpeakersView: View {
     @State private var error: String?
     @State private var known: [Person] = []
     @State private var typing: Set<String> = []
+    @State private var faceVersion = 0
 
     var body: some View {
         Group {
@@ -42,8 +43,34 @@ struct SpeakersView: View {
     }
 
     private func meRow(_ s: Speaker) -> some View {
-        Label("\(s.name ?? "Я") — власник запису", systemImage: "person.crop.circle.fill")
-            .foregroundStyle(.secondary)
+        HStack(spacing: 10) {
+            faceView(s).id(faceVersion)
+            Text("\(s.name ?? "Я") — власник запису").foregroundStyle(.secondary)
+        }
+    }
+
+    /// The speaker's face; «Інше обличчя» steps to the next one and remembers it in the project roster.
+    private func faceView(_ s: Speaker) -> some View {
+        let name = s.isUnknown ? nil : s.name?.nonEmpty
+        let index = name.map { Avatars.face(for: $0, roster: roster) }
+        return FaceView(face: Face(name: name ?? "Невідомий", index: index), size: 40)
+            .contextMenu {
+                if let name, let index {
+                    Button("Інше обличчя") { nextFace(name, current: index) }
+                }
+            }
+            .onTapGesture(count: 2) { if let name, let index { nextFace(name, current: index) } }
+    }
+
+    private var roster: [Person] { model.meetings.roster(of: ref.meeting?.project ?? "") }
+
+    private func nextFace(_ name: String, current: Int) {
+        do {
+            try model.projects.cycleAvatar(for: name, in: ref.meeting?.project ?? ProjectStore.inbox, current: current)
+            faceVersion += 1
+        } catch {
+            self.error = "Не вдалося зберегти обличчя."
+        }
     }
 
     private func card(_ s: Speaker) -> some View {
@@ -52,6 +79,7 @@ struct SpeakersView: View {
             set: { choices[s.id] = $0 })
         return VStack(alignment: .leading, spacing: 10) {
             HStack {
+                faceView(s).id(faceVersion)
                 Text(s.isUnknown ? "Невідомий \(s.id)" : (s.name ?? s.id)).font(.headline)
                 if s.confirmed {
                     Label("підтверджено", systemImage: "checkmark.seal.fill").font(.caption).foregroundStyle(.green)
