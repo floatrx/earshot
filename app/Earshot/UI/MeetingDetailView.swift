@@ -74,12 +74,15 @@ struct MeetingDetailView: View {
                         ForEach(Tab.allCases, id: \.self) { Text($0.title).tag($0) }
                     }
                     .pickerStyle(.menu).labelsHidden().fixedSize()
+                    .padding(.horizontal, 6)
                 } else {
                     Picker("Вкладка", selection: $tab) {
                         ForEach(Tab.allCases, id: \.self) { Text($0.title).tag($0) }
                     }
                     // Five tabs: the small size keeps «Записати» and ⚙︎ out of the toolbar's overflow menu.
                     .pickerStyle(.segmented).labelsHidden().controlSize(.small).fixedSize()
+                    // Air between the first / last segment and the toolbar capsule's edge.
+                    .padding(.horizontal, 6)
                 }
             }
         }
