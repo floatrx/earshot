@@ -10,6 +10,7 @@ struct MainWindow: View {
     @State private var meetings: [MeetingRef] = []
     @State private var newProject = false
     @State private var styling: String?
+    @State private var renamingProject: String?
     @AppStorage("mainView") private var mainView = MainViewMode.list
     /// The call opened from the board: only its header offers «← Дошка». Window state, never persisted.
     @State private var openedFromBoard: URL?
@@ -38,7 +39,8 @@ struct MainWindow: View {
             } else {
                 NavigationSplitView(columnVisibility: $columns) {
                     list.safeAreaInset(edge: .top, spacing: 10) {
-                        ProjectSwitcher(project: $project, newProject: $newProject, styling: $styling, mainView: $mainView)
+                        ProjectSwitcher(project: $project, newProject: $newProject, styling: $styling, renaming: $renamingProject,
+                                    mainView: $mainView)
                     }
                 } detail: {
                     detail
@@ -50,6 +52,9 @@ struct MainWindow: View {
             if boardMode { openedFromBoard = nil }
         }
         .sheet(item: $styling) { name in ProjectLookSheet(project: name) }
+        .sheet(item: $renamingProject) { name in
+            RenameProjectSheet(project: name) { new in if project == name { project = new } }
+        }
         .alert("Не вдалося", isPresented: Binding(get: { model.moveError != nil },
                                                         set: { if !$0 { model.moveError = nil } })) {
             Button("OK") { model.moveError = nil }
@@ -71,7 +76,8 @@ struct MainWindow: View {
         Group {
             if boardMode {
                 VStack(spacing: 0) {
-                    ProjectSwitcher(project: $project, newProject: $newProject, styling: $styling, mainView: $mainView)
+                    ProjectSwitcher(project: $project, newProject: $newProject, styling: $styling, renaming: $renamingProject,
+                                    mainView: $mainView)
                     BoardView(meetings: meetings, showProject: project == ProjectStore.all) { url in
                         meeting = url
                         openedFromBoard = url
@@ -99,7 +105,10 @@ struct MainWindow: View {
                     ProjectRow(name: p.name, icon: p.file?.icon ?? "folder", color: ProjectLook.color(p.file?.color),
                                count: p.meetingCount, onDrop: { drop($0, on: p.name) })
                         .tag(p.name)
-                        .contextMenu { Button("Іконка й колір…") { styling = p.name } }
+                        .contextMenu {
+                            Button("Перейменувати…") { renamingProject = p.name }
+                            Button("Іконка й колір…") { styling = p.name }
+                        }
                 }
             }
             Section {
@@ -307,6 +316,43 @@ struct ChipView: View {
     }
 }
 
+/// «Перейменувати…»: a new name for the project, everywhere it is stored.
+struct RenameProjectSheet: View {
+    @Environment(AppModel.self) private var model
+    @Environment(\.dismiss) private var dismiss
+    let project: String
+    let renamed: (String) -> Void
+    @State private var name = ""
+    @State private var error: String?
+
+    var body: some View {
+        Form {
+            TextField("Нова назва", text: $name).onSubmit(save)
+            Text("Папка проєкту й архіву, усі дзвінки та їхні нотатки переїдуть під нову назву. Готові PDF зберігають стару назву в заголовку.")
+                .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+            if let error { Text(error).foregroundStyle(.red).font(.caption) }
+            HStack {
+                Spacer()
+                Button("Скасувати") { dismiss() }
+                Button("Перейменувати", action: save).keyboardShortcut(.defaultAction)
+                    .disabled(ProjectStore.cleanName(name) == nil || ProjectStore.cleanName(name) == project)
+            }
+        }
+        .padding(20).frame(width: 380)
+        .onAppear { name = project }
+    }
+
+    private func save() {
+        if let new = model.renameProject(project, to: name) {
+            renamed(new)
+            dismiss()
+        } else {
+            error = model.moveError
+            model.moveError = nil   // shown here, not again in the window's alert
+        }
+    }
+}
+
 struct NewProjectSheet: View {
     @Environment(AppModel.self) private var model
     @Environment(\.dismiss) private var dismiss
@@ -437,6 +483,7 @@ struct ProjectSwitcher: View {
     @Binding var project: String?
     @Binding var newProject: Bool
     @Binding var styling: String?
+    @Binding var renaming: String?
     @Binding var mainView: MainViewMode
 
     var body: some View {
@@ -461,7 +508,9 @@ struct ProjectSwitcher: View {
                         UserDefaults.standard.set(MeetingDetailView.Tab.ask.rawValue, forKey: "detailTab")
                     }
                 }
-                if let current = project, current != ProjectStore.all, current != ProjectStore.inbox {
+                if let current = project, current != ProjectStore.all, current != ProjectStore.archive,
+                   current != ProjectStore.inbox {
+                    Button("Перейменувати «\(current)»…") { renaming = current }
                     Button("Іконка й колір «\(current)»…") { styling = current }
                 }
             } label: {

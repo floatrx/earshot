@@ -42,13 +42,90 @@ final class ProjectStore {
 
     func project(named name: String) -> Project? { projects.first { $0.name == name } }
 
-    @discardableResult
-    func create(name: String) throws -> URL {
+    /// A folder-safe project name, or nil when nothing usable is left.
+    nonisolated static func cleanName(_ name: String) -> String? {
         var clean = name.trimmingCharacters(in: .whitespacesAndNewlines).replacingOccurrences(of: "/", with: "-")
             .replacingOccurrences(of: ":", with: "-")
         // A leading dot hides the folder (and «..» escapes the root): such a project would vanish.
         while clean.hasPrefix(".") { clean.removeFirst() }
-        guard !clean.isEmpty else { throw UnreadableFile(path: name) }
+        return clean.isEmpty ? nil : clean
+    }
+
+    struct RenameError: Error, LocalizedError {
+        let errorDescription: String?
+    }
+
+    /// Renames a project everywhere its name lives: the folder, `project.json`, every call's `meeting.json`
+    /// (restore from the archive goes by it), and the project's folder in the archive. Returns the new name.
+    /// The caller must make sure nothing in the project is being recorded or processed.
+    @discardableResult
+    func rename(_ old: String, to newName: String) throws -> String {
+        guard old != Self.inbox else { throw RenameError(errorDescription: "Inbox перейменувати не можна.") }
+        guard let new = Self.cleanName(newName) else { throw RenameError(errorDescription: "Назва порожня.") }
+        guard new != old else { return old }
+        guard new != Self.inbox else { throw RenameError(errorDescription: "Назва «Inbox» зарезервована.") }
+        let caseOnly = new.lowercased() == old.lowercased()
+        if !caseOnly, projects.contains(where: { $0.name.lowercased() == new.lowercased() }) {
+            throw RenameError(errorDescription: "Проєкт «\(new)» уже є.")
+        }
+        let fm = FileManager.default
+        let from = root.appendingPathComponent(old), to = root.appendingPathComponent(new)
+        guard fm.fileExists(atPath: from.path) else { throw RenameError(errorDescription: "Папки «\(old)» нема.") }
+        try Self.move(from, to: to, caseOnly: caseOnly)
+
+        try? update(new) { $0.name = new }
+        Self.retag(callsIn: to, project: new)
+        // Archived calls of the project: their folder follows, and their meeting.json too.
+        let archive = root.appendingPathComponent(".archive")
+        let oldArchive = archive.appendingPathComponent(old), newArchive = archive.appendingPathComponent(new)
+        if fm.fileExists(atPath: oldArchive.path) {
+            if caseOnly || !fm.fileExists(atPath: newArchive.path) {
+                try? Self.move(oldArchive, to: newArchive, caseOnly: caseOnly)
+            } else {
+                // An archive folder with the new name already exists: move the calls in one by one.
+                for call in (try? fm.contentsOfDirectory(at: oldArchive, includingPropertiesForKeys: nil)) ?? [] {
+                    var dest = newArchive.appendingPathComponent(call.lastPathComponent)
+                    var n = 2
+                    while fm.fileExists(atPath: dest.path) {
+                        dest = newArchive.appendingPathComponent("\(call.lastPathComponent) (\(n))")
+                        n += 1
+                    }
+                    try? fm.moveItem(at: call, to: dest)
+                }
+                try? fm.removeItem(at: oldArchive)   // only succeeds once it is empty
+            }
+            Self.retag(callsIn: fm.fileExists(atPath: newArchive.path) ? newArchive : oldArchive, project: new)
+        }
+        reload()
+        return new
+    }
+
+    /// A rename that only changes letter case needs a detour on a case-insensitive volume.
+    private nonisolated static func move(_ from: URL, to: URL, caseOnly: Bool) throws {
+        let fm = FileManager.default
+        if caseOnly {
+            let temp = from.deletingLastPathComponent().appendingPathComponent(".rename-\(UUID().uuidString)")
+            try fm.moveItem(at: from, to: temp)
+            do { try fm.moveItem(at: temp, to: to) } catch { try? fm.moveItem(at: temp, to: from); throw error }
+        } else {
+            try fm.moveItem(at: from, to: to)
+        }
+    }
+
+    /// Points every call folder's `meeting.json` at the project; an unreadable file is left alone.
+    private nonisolated static func retag(callsIn dir: URL, project: String) {
+        let calls = (try? FileManager.default.contentsOfDirectory(at: dir, includingPropertiesForKeys: nil)) ?? []
+        for call in calls {
+            let file = call.appendingPathComponent("meeting.json")
+            guard var m = try? ContractIO.load(MeetingFile.self, from: file), m.project != project else { continue }
+            m.project = project
+            try? ContractIO.save(m, to: file)
+        }
+    }
+
+    @discardableResult
+    func create(name: String) throws -> URL {
+        guard let clean = Self.cleanName(name) else { throw UnreadableFile(path: name) }
         let url = root.appendingPathComponent(clean)
         try FileManager.default.createDirectory(at: url, withIntermediateDirectories: true)
         let file = url.appendingPathComponent("project.json")

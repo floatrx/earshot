@@ -27,7 +27,8 @@ The app works in Ukrainian; the summaries are in Ukrainian too.
   with the summary and transcript paths on the clipboard.
 - 🗂 **A board for your calls.** TODO / IN PROGRESS / DONE: drag a call to show whether you have worked through
   it, and keep your own dated notes on it.
-- 📁 **Projects.** Calls are grouped by project. Rename a call, add a note, drag it to another project.
+- 📁 **Projects.** Calls are grouped by project. Rename a call or a project, add a note, drag a call to another
+  project.
 - 🔒 **Local first.** Recordings and texts stay in `~/Meetings`. Only the audio goes to OpenAI for transcription,
   and the transcript goes to the summary model you pick.
 
@@ -96,6 +97,8 @@ it into the second field.
   on the call («Розпізнавання 1/2»). Network errors are retried after 1, 5, 15 and 60 minutes.
 - **Speakers:** open «Учасники», press ▶ to hear a phrase, pick the person and the role, then
   «Зберегти і оновити PDF». Renaming relabels the texts; nothing is transcribed again.
+- **Rename a project:** «Перейменувати…» in the project's menu (right-click in the sidebar, or the project picker).
+  The folder, the archive and every call move to the new name; ready PDFs keep the old name in their header.
 - **Archive or delete:** a call's menu (right-click, or ⋯ in its header) has «Архівувати» and «Видалити назавжди».
   Archived calls leave every list; open them from «Архів» in the project menu and «Відновити» puts one back.
   «Видалити назавжди» asks first, then removes the folder for good (not to the Trash).

@@ -204,6 +204,30 @@ final class AppModel {
 
     var moveError: String?
 
+    /// Renames a project; refused while one of its calls is recorded, processed or waits in the queue.
+    /// Returns the new name, or nil with `moveError` set.
+    @discardableResult
+    func renameProject(_ old: String, to newName: String) -> String? {
+        moveError = nil
+        let dir = projects.root.appendingPathComponent(old).standardizedFileURL.path + "/"
+        let inProject = { (url: URL?) in url.map { $0.standardizedFileURL.path.hasPrefix(dir) } ?? false }
+        if inProject(recorder.active?.dir) || inProject(runner.current) || runner.queue.contains(where: { inProject($0.dir) })
+            || runner.pendingRetries.contains(where: { inProject($0) }) {
+            moveError = "У проєкті «\(old)» зараз пишеться або обробляється дзвінок — перейменуй, коли обробка завершиться."
+            return nil
+        }
+        do {
+            let new = try projects.rename(old, to: newName)
+            let defaults = UserDefaults.standard
+            if defaults.string(forKey: "lastManualProject") == old { defaults.set(new, forKey: "lastManualProject") }
+            refreshInterrupted()
+            return new
+        } catch {
+            moveError = "Не вдалося перейменувати: \(error.localizedDescription)"
+            return nil
+        }
+    }
+
     /// Bumped on every status or note change, so lists and the board reload at once instead of on the next poll.
     var notesRevision = 0
 
