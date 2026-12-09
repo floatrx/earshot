@@ -127,3 +127,10 @@ def test_a_cli_that_exits_before_reading_the_prompt_is_a_clean_error(call, tmp_p
     with pytest.raises(ask.AskError) as e:
         ask.ask("?", call, None, "claude", io.StringIO())
     assert "boom: config broken" in str(e.value)
+
+
+def test_done_tasks_reach_the_prompt(call):
+    (call / "notes.json").write_text(json.dumps({"version": 1, "status": "doing", "entries": [],
+                                                 "doneTasks": ["Сховати Apple Pay за фіча-флагом"]},
+                                                ensure_ascii=False), encoding="utf-8")
+    assert "Tasks already done (checked off by the owner): Сховати Apple Pay за фіча-флагом" in ask.call_prompt(call, "?", [])

@@ -250,6 +250,12 @@ struct BoardCard: View {
             HStack(spacing: 10) {
                 if !ref.faces.isEmpty { FaceStack(faces: ref.faces, size: 20) }
                 Spacer(minLength: 0)
+                if let p = ref.taskProgress {
+                    Label("\(p.done)/\(p.total)", systemImage: p.done == p.total ? "checkmark.square.fill" : "checkmark.square")
+                        .labelStyle(.titleAndIcon)
+                        .foregroundStyle(p.done == p.total ? BoardColors.color(.done) : .secondary)
+                        .help("Задачі з вижимки: зроблено \(p.done) з \(p.total)")
+                }
                 if ref.commentCount > 0 {
                     Label("\(ref.commentCount)", systemImage: "text.bubble").labelStyle(.titleAndIcon)
                 }
@@ -258,6 +264,18 @@ struct BoardCard: View {
                 }
             }
             .font(.caption).foregroundStyle(.secondary).monospacedDigit()
+            if ref.allTasksDone, ref.callStatus != .done, !lifted {
+                // Every summary task is checked off: offer the last step.
+                Button { withAnimation(.snappy) { _ = model.setStatus(.done, for: ref.url) } } label: {
+                    Label("Задачі закриті · в DONE", systemImage: "arrow.right.circle.fill")
+                        .font(.caption.weight(.medium))
+                        .padding(.horizontal, 8).padding(.vertical, 3)
+                        .background(BoardColors.color(.done).opacity(0.15), in: Capsule())
+                        .foregroundStyle(BoardColors.color(.done))
+                }
+                .buttonStyle(.plain)
+                .help("Усі задачі з вижимки позначені — перенести дзвінок у DONE")
+            }
         }
         .padding(12)
         .background(RoundedRectangle(cornerRadius: 12).fill(Color(nsColor: .controlBackgroundColor)))

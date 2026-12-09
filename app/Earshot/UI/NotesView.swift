@@ -10,12 +10,17 @@ struct NotesView: View {
     @State private var editText = ""
     @State private var error: String?
     @FocusState private var focus: Field?
+    @AppStorage("tasksExpanded") private var tasksExpanded = true
 
     private enum Field: Hashable { case input, edit(String) }
 
     var body: some View {
         VStack(spacing: 0) {
             statusBar
+            if !ref.tasks.isEmpty {
+                Divider()
+                checklist
+            }
             Divider()
             feed
             Divider()
@@ -49,7 +54,7 @@ struct NotesView: View {
                             .padding(.top, 40)
                     }
                     ForEach(notes.entries) { e in
-                        if e.isStatusChange { statusLine(e) } else { comment(e) }
+                        if e.isStatusChange { statusLine(e) } else if e.isTaskChange { taskLine(e) } else { comment(e) }
                     }
                     Color.clear.frame(height: 1).id("end")
                 }
@@ -72,6 +77,78 @@ struct NotesView: View {
         .frame(maxWidth: .infinity, alignment: .center)
         .padding(.vertical, 2)
         .transition(.opacity.combined(with: .move(edge: .bottom)))
+    }
+
+    private func taskLine(_ e: NoteEntry) -> some View {
+        HStack(spacing: 6) {
+            Image(systemName: e.done == true ? "checkmark.square.fill" : "arrow.uturn.backward.square")
+                .foregroundStyle(e.done == true ? BoardColors.color(.done) : .secondary)
+            Text(e.done == true ? "Зроблено: \(e.task ?? "")" : "Знову відкрито: \(e.task ?? "")").lineLimit(1)
+            Text("·")
+            Text(NotesFormat.when(e.date))
+        }
+        .font(.caption).foregroundStyle(.secondary)
+        .frame(maxWidth: .infinity, alignment: .center)
+        .padding(.vertical, 2)
+        .transition(.opacity.combined(with: .move(edge: .bottom)))
+    }
+
+    /// «Задачі з вижимки»: the summary's tasks as checkboxes; when all are done, an offer to move the call to DONE.
+    private var checklist: some View {
+        let done = ref.tasks.filter { notes.isDone($0) }.count
+        return VStack(alignment: .leading, spacing: 8) {
+            Button { withAnimation(.snappy) { tasksExpanded.toggle() } } label: {
+                HStack(spacing: 6) {
+                    Image(systemName: "chevron.right").font(.caption.weight(.semibold))
+                        .rotationEffect(.degrees(tasksExpanded ? 90 : 0))
+                    Text("Задачі з вижимки").font(.callout.weight(.semibold))
+                    Text("\(done)/\(ref.tasks.count)").font(.callout).monospacedDigit()
+                        .foregroundStyle(done == ref.tasks.count ? BoardColors.color(.done) : .secondary)
+                        .contentTransition(.numericText(value: Double(done)))
+                    Spacer()
+                }
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            if tasksExpanded {
+                ScrollView {
+                    VStack(alignment: .leading, spacing: 6) {
+                        ForEach(ref.tasks) { task in taskRow(task) }
+                    }
+                }
+                .frame(maxHeight: 220)
+                .fixedSize(horizontal: false, vertical: true)
+            }
+            if done == ref.tasks.count, notes.status != .done {
+                HStack(spacing: 8) {
+                    Image(systemName: "checkmark.seal.fill").foregroundStyle(BoardColors.color(.done))
+                    Text("Усі задачі закриті").font(.callout)
+                    Spacer()
+                    Button("Перенести в DONE") { model.setStatus(.done, for: ref.url) }.controlSize(.small)
+                }
+                .padding(8)
+                .background(BoardColors.color(.done).opacity(0.12), in: RoundedRectangle(cornerRadius: 8))
+                .transition(.opacity.combined(with: .move(edge: .top)))
+            }
+        }
+        .padding(.horizontal, 16).padding(.vertical, 10)
+        .animation(.snappy, value: done)
+    }
+
+    private func taskRow(_ task: SummaryTask) -> some View {
+        let isDone = notes.isDone(task)
+        return Toggle(isOn: Binding(get: { isDone }, set: { v in perform { try NotesStore.setTask(task, done: v, in: ref.url) } })) {
+            HStack(alignment: .firstTextBaseline, spacing: 6) {
+                Text(task.title).strikethrough(isDone).foregroundStyle(isDone ? .secondary : .primary)
+                if task.unassigned {
+                    Label("ніхто не взяв", systemImage: "exclamationmark.triangle.fill").labelStyle(.titleAndIcon)
+                        .font(.caption).foregroundStyle(.orange)
+                } else if let owner = task.owner {
+                    Text(owner).font(.caption).foregroundStyle(.secondary)
+                }
+            }
+        }
+        .toggleStyle(.checkbox)
     }
 
     private func comment(_ e: NoteEntry) -> some View {

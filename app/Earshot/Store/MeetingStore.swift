@@ -8,7 +8,15 @@ struct MeetingRef: Identifiable, Hashable {
     var faces: [Face] = []
     /// The owner's status and comments (`notes.json`); nil = TODO with no notes.
     var notes: NotesFile?
+    /// Tasks from the summary's «Задачі» section.
+    var tasks: [SummaryTask] = []
     var id: URL { url }
+    /// Checked-off and total summary tasks; nil when the summary has none.
+    var taskProgress: (done: Int, total: Int)? {
+        guard !tasks.isEmpty else { return nil }
+        return (tasks.filter { notes?.isDone($0) ?? false }.count, tasks.count)
+    }
+    var allTasksDone: Bool { taskProgress.map { $0.done == $0.total } ?? false }
     var callStatus: CallStatus { notes?.status ?? .todo }
     var commentCount: Int { notes?.comments.count ?? 0 }
     /// Recorded length, nil while recording.
@@ -56,7 +64,7 @@ final class MeetingStore {
         return MeetingRef(url: url, meeting: try? ContractIO.load(MeetingFile.self, from: file),
                           status: try? ContractIO.load(StatusFile.self, from: url.appendingPathComponent("status.json")),
                           faces: Self.faces(speakers, roster: roster, people: people),
-                          notes: NotesStore.load(url))
+                          notes: NotesStore.load(url), tasks: SummaryTasks.load(url))
     }
 
     /// Named, recognised speakers with their faces, ME first; unknown speakers are left out of the row.
@@ -321,6 +329,8 @@ enum AIHandoff {
             lines.append("Статус: \(notes.status.menuTitle).")
             let comments = notes.comments.compactMap { e in e.text.map { "- \(String(e.at.prefix(16)).replacingOccurrences(of: "T", with: " ")): \($0)" } }
             if !comments.isEmpty { lines.append("Мої замітки:\n" + comments.joined(separator: "\n")) }
+            let done = ref.tasks.filter { notes.isDone($0) }.map(\.title)
+            if !done.isEmpty { lines.append("Уже зроблено (не бери в роботу): " + done.joined(separator: "; ") + ".") }
         }
         lines.append("Вижимка: `\(summary)`")
         if kind == .full {

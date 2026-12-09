@@ -9,15 +9,20 @@ enum CallStatus: String, Codable, CaseIterable, Identifiable {
     var symbol: String { [.todo: "circle", .doing: "circle.lefthalf.filled", .done: "checkmark.circle.fill"][self]! }
 }
 
-/// One line of a call's notes feed: a comment, or a status change (`from` / `to`).
+/// One line of a call's notes feed: a comment, a status change (`from` / `to`), or a summary task checked off
+/// or reopened (`task` / `done`).
 struct NoteEntry: Codable, Hashable, Identifiable {
     var id: String = UUID().uuidString
     var at: String
     var text: String?
     var from: CallStatus?
     var to: CallStatus?
+    var task: String?
+    var done: Bool?
 
     var isStatusChange: Bool { to != nil }
+    var isTaskChange: Bool { task != nil }
+    var isComment: Bool { !isStatusChange && !isTaskChange }
     var date: Date? { ISODate.date(at) }
 }
 
@@ -26,8 +31,14 @@ struct NotesFile: VersionedContract, Hashable {
     var version = ContractIO.version
     var status: CallStatus = .todo
     var entries: [NoteEntry] = []
+    /// Titles of the summary tasks checked off. Optional: older files do not have it.
+    var doneTasks: [String]?
 
-    var comments: [NoteEntry] { entries.filter { !$0.isStatusChange } }
+    var comments: [NoteEntry] { entries.filter(\.isComment) }
+
+    func isDone(_ task: SummaryTask) -> Bool {
+        (doneTasks ?? []).contains { SummaryTask.key($0) == task.key }
+    }
 }
 
 /// Reads and writes `notes.json`. A missing file means TODO with no notes.
@@ -69,6 +80,18 @@ enum NotesStore {
         }
     }
 
+    /// Checks a summary task off or reopens it, and logs it in the feed.
+    @discardableResult
+    static func setTask(_ task: SummaryTask, done: Bool, in call: URL, at date: Date = Date()) throws -> NotesFile {
+        try edit(call) { n in
+            var list = (n.doneTasks ?? []).filter { SummaryTask.key($0) != task.key }
+            if done { list.append(task.title) }
+            guard list.count != (n.doneTasks ?? []).count || done != n.isDone(task) else { return }
+            n.doneTasks = list
+            n.entries.append(NoteEntry(at: ISODate.string(date), task: task.title, done: done))
+        }
+    }
+
     @discardableResult
     static func add(_ text: String, to call: URL, at date: Date = Date()) throws -> NotesFile? {
         guard let text = text.nonEmpty else { return nil }
@@ -79,7 +102,7 @@ enum NotesStore {
     @discardableResult
     static func update(_ id: String, text: String, in call: URL) throws -> NotesFile {
         try edit(call) { n in
-            guard let i = n.entries.firstIndex(where: { $0.id == id && !$0.isStatusChange }) else { return }
+            guard let i = n.entries.firstIndex(where: { $0.id == id && $0.isComment }) else { return }
             if let text = text.nonEmpty { n.entries[i].text = text } else { n.entries.remove(at: i) }
         }
     }

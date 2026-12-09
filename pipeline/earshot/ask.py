@@ -70,6 +70,9 @@ def owner_notes(d: Path) -> str:
     if not isinstance(data, dict):
         return ""
     lines = [f"Status: {STATUS_TITLES.get(data.get('status'), 'TODO (not worked through yet)')}"]
+    done = [t for t in data.get("doneTasks") or [] if isinstance(t, str) and t.strip()]
+    if done:
+        lines.append("Tasks already done (checked off by the owner): " + "; ".join(done))
     for e in data.get("entries") or []:
         if isinstance(e, dict) and isinstance(e.get("text"), str) and e["text"].strip():
             lines.append(f"- {str(e.get('at', ''))[:16].replace('T', ' ')}: {e['text'].strip()}")

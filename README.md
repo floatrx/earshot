@@ -130,7 +130,9 @@ gap where it will land, and a card dropped in DONE gets a ✓. Click a card to o
 back. The status is also in a call's menu («Статус»), so you can change it from the list.
 
 «Замітки» is a call's own feed: dated notes you can edit or delete, plus a grey line for every status change.
-The notes and the status go into «Скопіювати для AI» and into «Запитати».
+The summary's «Задачі» show up at the top of «Замітки» as checkboxes; a card on the board shows `✓ 2/4`, and when every
+task is checked it offers «в DONE». The notes, the status and the done tasks go into «Скопіювати для AI» and into
+«Запитати».
 
 ![«Дошка»: a call dragged into DONE](docs/screenshot-board.png)
 
