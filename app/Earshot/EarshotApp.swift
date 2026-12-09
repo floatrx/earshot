@@ -29,6 +29,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         default: break
         }
         let model = AppModel.shared
+        DispatchQueue.main.asyncAfter(deadline: .now() + 1) { model.showDemoRecordPrompt() }
         let window = MainWindowController(model: model)
         self.window = window
         let settings = SettingsWindowController(model: model)
@@ -124,6 +125,12 @@ final class AppModel {
 
     func dismissCall(_ base: String) { callState.dismiss(base) }
 
+    /// `-demo -showRecordPrompt <bundle id>` (screenshots, checks): the «Записати?» panel as if that app started a call.
+    func showDemoRecordPrompt() {
+        guard Self.launchFlags.demo, let base = UserDefaults.standard.string(forKey: "showRecordPrompt") else { return }
+        prompt.show(base: base, model: self)
+    }
+
     func startCallRecording(base: String, project: String) {
         let targets = AudioProcesses.matching(prefix: base).filter { $0.pid != getpid() }
         Task {
@@ -161,7 +168,7 @@ final class AppModel {
 
     private func change(_ url: URL, _ action: () throws -> Void) -> Bool {
         moveError = nil
-        if recorder.active?.dir == url || runner.current == url {
+        if url.isSameFolder(recorder.active?.dir) || url.isSameFolder(runner.current) {
             moveError = "Запис ще пишеться або обробляється — спробуй, коли обробка завершиться."
             return false
         }
@@ -182,7 +189,7 @@ final class AppModel {
     @discardableResult
     func moveMeeting(_ url: URL, to project: String) -> URL? {
         moveError = nil
-        let busy = recorder.active?.dir == url || runner.current == url
+        let busy = url.isSameFolder(recorder.active?.dir) || url.isSameFolder(runner.current)
         if busy {
             moveError = "Запис ще пишеться або обробляється — перемісти його, коли обробка завершиться."
             return nil
@@ -190,7 +197,8 @@ final class AppModel {
         do {
             let dest = try meetings.move(url, toProject: project)
             // Its queued job or pending retry follows the call to its new folder.
-            let wasWaiting = runner.queue.contains { $0.dir == url } || runner.pendingRetries.contains(url)
+            let wasWaiting = runner.queue.contains { $0.dir.isSameFolder(url) }
+            || runner.pendingRetries.contains { $0.isSameFolder(url) }
             runner.forget(url)
             if wasWaiting { runner.enqueue(dest) }
             projects.reload()

@@ -11,6 +11,7 @@ struct MainWindow: View {
     @State private var newProject = false
     @State private var styling: String?
     @State private var renamingProject: String?
+    @State private var preparing: String?
     @AppStorage("mainView") private var mainView = MainViewMode.list
     /// The call opened from the board: only its header offers «← Дошка». Window state, never persisted.
     @State private var openedFromBoard: URL?
@@ -39,7 +40,7 @@ struct MainWindow: View {
             } else {
                 NavigationSplitView(columnVisibility: $columns) {
                     list.safeAreaInset(edge: .top, spacing: 10) {
-                        ProjectSwitcher(project: $project, newProject: $newProject, styling: $styling, renaming: $renamingProject,
+                        ProjectSwitcher(project: $project, newProject: $newProject, styling: $styling, renaming: $renamingProject, preparing: $preparing,
                                     mainView: $mainView)
                     }
                 } detail: {
@@ -52,6 +53,7 @@ struct MainWindow: View {
             if boardMode { openedFromBoard = nil }
         }
         .sheet(item: $styling) { name in ProjectLookSheet(project: name) }
+        .sheet(item: $preparing) { name in PrepSheet(project: name) }
         .sheet(item: $renamingProject) { name in
             RenameProjectSheet(project: name) { new in if project == name { project = new } }
         }
@@ -76,7 +78,7 @@ struct MainWindow: View {
         Group {
             if boardMode {
                 VStack(spacing: 0) {
-                    ProjectSwitcher(project: $project, newProject: $newProject, styling: $styling, renaming: $renamingProject,
+                    ProjectSwitcher(project: $project, newProject: $newProject, styling: $styling, renaming: $renamingProject, preparing: $preparing,
                                     mainView: $mainView)
                     BoardView(meetings: meetings, showProject: project == ProjectStore.all) { url in
                         meeting = url
@@ -106,6 +108,7 @@ struct MainWindow: View {
                                count: p.meetingCount, onDrop: { drop($0, on: p.name) })
                         .tag(p.name)
                         .contextMenu {
+                            Button("Підготуватися до дзвінка…") { preparing = p.name }
                             Button("Перейменувати…") { renamingProject = p.name }
                             Button("Іконка й колір…") { styling = p.name }
                         }
@@ -321,6 +324,35 @@ struct ChipView: View {
     }
 }
 
+/// «Підготуватися до дзвінка…» without a detected call (Safari, in person): the same prep card as the record panel.
+struct PrepSheet: View {
+    @Environment(AppModel.self) private var model
+    @Environment(\.dismiss) private var dismiss
+    let project: String
+    @State private var prep: CallPrep?
+    @State private var loaded = false
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            Text("Підготовка до дзвінка · \(project)").font(.headline)
+            if let prep {
+                CallPrepView(prep: prep, maxTasks: 12)
+            } else if loaded {
+                Text("У проєкті ще нема оброблених дзвінків — готуватися нема з чого.").foregroundStyle(.secondary)
+            }
+            HStack {
+                Spacer()
+                Button("Закрити") { dismiss() }.keyboardShortcut(.defaultAction)
+            }
+        }
+        .padding(20).frame(width: 440)
+        .task {
+            prep = CallPrep.make(project: project, meetings: model.meetings)
+            loaded = true
+        }
+    }
+}
+
 /// «Перейменувати…»: a new name for the project, everywhere it is stored.
 struct RenameProjectSheet: View {
     @Environment(AppModel.self) private var model
@@ -489,6 +521,7 @@ struct ProjectSwitcher: View {
     @Binding var newProject: Bool
     @Binding var styling: String?
     @Binding var renaming: String?
+    @Binding var preparing: String?
     @Binding var mainView: MainViewMode
 
     var body: some View {
@@ -515,6 +548,7 @@ struct ProjectSwitcher: View {
                 }
                 if let current = project, current != ProjectStore.all, current != ProjectStore.archive,
                    current != ProjectStore.inbox {
+                    Button("Підготуватися до дзвінка…") { preparing = current }
                     Button("Перейменувати «\(current)»…") { renaming = current }
                     Button("Іконка й колір «\(current)»…") { styling = current }
                 }

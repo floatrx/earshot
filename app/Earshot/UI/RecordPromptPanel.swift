@@ -10,7 +10,8 @@ final class RecordPromptPanel {
     func show(base: String, model: AppModel) {
         close()
         self.base = base
-        let view = RecordPromptView(base: base, close: { [weak self] in self?.close() }).environment(model)
+        let view = RecordPromptView(base: base, close: { [weak self] in self?.close() },
+                                    fit: { [weak self] size in self?.fit(size) }).environment(model)
         let panel = NSPanel(contentRect: NSRect(x: 0, y: 0, width: 320, height: 150),
                             styleMask: [.nonactivatingPanel, .titled, .fullSizeContentView],
                             backing: .buffered, defer: false)
@@ -28,6 +29,15 @@ final class RecordPromptPanel {
         self.panel = panel
     }
 
+    /// Grows or shrinks with the prep card, keeping the top-right corner where it was.
+    private func fit(_ size: CGSize) {
+        guard let panel, size.width > 0, size.height > 0 else { return }
+        let old = panel.frame
+        let frame = panel.frameRect(forContentRect: NSRect(origin: .zero, size: size))
+        panel.setFrame(NSRect(x: old.maxX - frame.width, y: old.maxY - frame.height,
+                              width: frame.width, height: frame.height), display: true)
+    }
+
     func close() {
         panel?.close()
         panel = nil
@@ -39,7 +49,9 @@ private struct RecordPromptView: View {
     @Environment(AppModel.self) private var model
     let base: String
     let close: () -> Void
+    let fit: (CGSize) -> Void
     @State private var project = ProjectStore.inbox
+    @State private var prep: CallPrep?
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
@@ -52,6 +64,10 @@ private struct RecordPromptView: View {
             }
             Picker("Проєкт", selection: $project) {
                 ForEach(projectNames, id: \.self) { Text($0).tag($0) }
+            }
+            if let prep {
+                Divider()
+                CallPrepView(prep: prep)
             }
             HStack {
                 Button("Не зараз") {
@@ -69,8 +85,11 @@ private struct RecordPromptView: View {
             }
         }
         .padding(16)
-        .frame(width: 320)
+        .frame(width: prep == nil ? 320 : 380)
+        .fixedSize(horizontal: false, vertical: true)
+        .onGeometryChange(for: CGSize.self) { $0.size } action: { fit($0) }
         .onAppear { project = model.projects.lastProject(for: base) ?? ProjectStore.inbox }
+        .onChange(of: project, initial: true) { prep = CallPrep.make(project: project, meetings: model.meetings) }
     }
 
     private var projectNames: [String] {

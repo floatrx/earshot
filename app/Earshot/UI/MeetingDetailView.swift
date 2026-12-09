@@ -174,7 +174,7 @@ struct MeetingDetailView: View {
             .help("Промпт зі шляхами до вижимки й розмови — встав його в сесію Claude")
             Button("Відкрити папку") { NSWorkspace.shared.open(ref.url) }
             Button("Повторити обробку") { model.runner.enqueue(ref.url, from: "transcribe") }
-                .disabled(model.runner.current == ref.url || ref.meeting?.endedAt == nil || model.meetings.isArchived(ref.url))
+                .disabled(ref.url.isSameFolder(model.runner.current) || ref.meeting?.endedAt == nil || model.meetings.isArchived(ref.url))
         }
         .padding(12)
     }

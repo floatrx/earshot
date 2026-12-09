@@ -32,3 +32,13 @@ final class MeetingChipTests: XCTestCase {
         XCTAssertEqual(StepNames.label("mystery"), "mystery")
     }
 }
+
+extension MeetingChipTests {
+    func testRecordingChipIgnoresTrailingSlashAndPrivatePrefix() {
+        let listed = URL(fileURLWithPath: "/private/tmp/earshot-x/P/2026-12-09 2244 Zoom/", isDirectory: true)
+        let created = URL(fileURLWithPath: "/tmp/earshot-x/P/2026-12-09 2244 Zoom")
+        XCTAssertTrue(listed.isSameFolder(created))
+        XCTAssertEqual(MeetingRef(url: listed, meeting: nil).chip(recordingDir: created), .recording)
+        XCTAssertFalse(listed.isSameFolder(URL(fileURLWithPath: "/tmp/earshot-x/P/other")))
+    }
+}

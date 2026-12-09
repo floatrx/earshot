@@ -27,6 +27,7 @@ struct RecordToolbar: ToolbarContent {
                     }
                     .buttonStyle(.borderless)
                     .help("Позначити момент як важливий (⌃⌥B з будь-якої апки)")
+                    PrepButton(model: model)
                 }
                 .padding(.horizontal, 8)
             }
@@ -144,5 +145,27 @@ struct LevelWave: View {
         }
         .help("Останні 30 с: мік (синій) угорі, звук дзвінка (помаранчевий) внизу. Порожня половина — ця доріжка нічого не чує.")
         .accessibilityLabel("Рівні звуку: мік і система")
+    }
+}
+
+/// «Контекст» while recording: the prep card of the recorded project in a popover. Computed once per recording.
+private struct PrepButton: View {
+    let model: AppModel
+    @State private var prep: CallPrep?
+    @State private var shown = false
+
+    var body: some View {
+        // Always present (disabled without context): a toolbar item keeps the width it had when it first appeared.
+        Button { shown.toggle() } label: { Image(systemName: "list.bullet.clipboard") }
+            .buttonStyle(.borderless)
+            .disabled(prep == nil)
+            .help(prep.map { "Контекст з минулого дзвінка «\($0.lastTitle)»" } ?? "Контексту з минулих дзвінків нема")
+            .popover(isPresented: $shown, arrowEdge: .bottom) {
+                if let prep { CallPrepView(prep: prep).environment(model).padding(14).frame(width: 380) }
+            }
+        .task(id: model.recorder.active?.dir) {
+            guard let a = model.recorder.active else { prep = nil; return }
+            prep = CallPrep.make(project: a.project, meetings: model.meetings, excluding: a.dir)
+        }
     }
 }

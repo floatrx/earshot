@@ -218,7 +218,7 @@ enum MeetingChip: Equatable {
 extension MeetingRef {
     /// The status chip for the meeting list; `recordingDir` is the folder being recorded right now.
     func chip(recordingDir: URL?) -> MeetingChip {
-        if recordingDir == url { return .recording }
+        if url.isSameFolder(recordingDir) { return .recording }
         guard let m = meeting else { return .failed("meeting.json") }
         if m.endedAt == nil { return isInterrupted ? .interrupted : .interruptedOrRecording }
         guard let st = status else { return .queued }
@@ -299,6 +299,24 @@ extension MeetingStore {
             let (a, b) = (count[$0.id, default: 0], count[$1.id, default: 0])
             return a != b ? a > b : $0.name.localizedCompare($1.name) == .orderedAscending
         }
+    }
+}
+
+extension URL {
+    /// The same folder however it is spelled: a directory listing adds a trailing slash, `/tmp` is `/private/tmp`.
+    /// Never compare call folders with `==`: a recording call once showed «Запис перервано» because of a slash.
+    func isSameFolder(_ other: URL?) -> Bool {
+        guard let other else { return false }
+        return folderKey == other.folderKey
+    }
+
+    /// `/private/var/…/x/` → `/var/…/x`: symlinks resolved, no trailing slash, no `/private` (macOS aliases
+    /// `/tmp` and `/var` to it, and `resolvingSymlinksInPath` strips it only for paths that exist).
+    var folderKey: String {
+        var path = standardizedFileURL.resolvingSymlinksInPath().path
+        if path.hasPrefix("/private/") { path.removeFirst("/private".count) }
+        while path.count > 1, path.hasSuffix("/") { path.removeLast() }
+        return path
     }
 }
 

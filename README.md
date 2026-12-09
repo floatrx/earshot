@@ -91,6 +91,10 @@ it into the second field.
 
 - **A call starts:** a «Записати?» panel appears, with the project picked from the last call in that app.
   «Записати» starts recording; «Не зараз» stays quiet until that call ends.
+- **Context before the call:** the panel also shows what is still open from the project's last call: unchecked
+  tasks (⚠ when nobody took one), open questions, your latest note and the board. «Коротко від AI» writes a short
+  brief from the recent calls (`claude -p`, ~20 s; the answer stays in «Запитати»). While recording, the clipboard
+  button in the toolbar shows the same card; «Підготуватися до дзвінка…» in the project menu opens it any time.
 - **Manual:** pick a project in the toolbar and press «Записати». This records all system audio.
 - **Stop:** press «Зупинити». A detected call also stops by itself 60 s after the call app releases the mic.
 - **Processing** runs by itself: encode → transcribe → merge → names and cleanup → summary → PDFs. Progress shows
@@ -226,7 +230,7 @@ cd app && xcodegen generate && xcodebuild -project Earshot.xcodeproj -scheme Ear
 ```
 
 `demo/Meetings` holds a made-up team (Acme Mobile, Design) with processed calls, faces and a chat. Open it
-without touching your own calls. `-demo` processes nothing (no API calls, no Telegram); `-appearance light|dark` forces the look for
+without touching your own calls. `-showRecordPrompt <bundle id>` opens the «Записати?» panel as if that app started a call. `-demo` processes nothing (no API calls, no Telegram); `-appearance light|dark` forces the look for
 screenshots:
 
 ```bash

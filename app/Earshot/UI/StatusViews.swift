@@ -29,7 +29,7 @@ struct InterruptedList: View {
                     .font(.caption).foregroundStyle(.orange)
                 Button("Обробити те, що є") { model.processInterrupted(ref) }
                     .buttonStyle(.bordered).controlSize(.small)
-                    .disabled(model.recorder.active?.dir == ref.url)
+                    .disabled(ref.url.isSameFolder(model.recorder.active?.dir))
             }
         }
     }
