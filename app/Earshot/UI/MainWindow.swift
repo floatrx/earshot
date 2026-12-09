@@ -141,7 +141,12 @@ struct MainWindow: View {
             .navigationSplitViewColumnWidth(min: 280, ideal: 320)
     }
 
-    @ViewBuilder private var meetingList: some View {
+    private var meetingList: some View {
+        // An empty state must fill the column: otherwise the project bar above it floats to the middle.
+        meetingListContent.frame(maxWidth: .infinity, maxHeight: .infinity)
+    }
+
+    @ViewBuilder private var meetingListContent: some View {
         if meetings.isEmpty && project == ProjectStore.archive {
             ContentUnavailableView("Архів порожній", systemImage: "archivebox",
                                    description: Text("Архівуй запис через його меню — він зникне зі списків, але його можна відновити."))
