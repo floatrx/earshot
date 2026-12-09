@@ -215,3 +215,21 @@ def test_summary_prompt_asks_for_detail_and_unassigned_tasks(meeting, fake_llm):
     assert "nobody took" in rules and "не призначено · обговорили, ніхто не взяв" in rules
     assert "a minimum, not a target" in rules and "(03:35–06:10)" in rules
     assert "density" not in rules
+
+
+def test_marks_ask_for_a_bookmarks_section(meeting, fake_llm):
+    (meeting / "transcript-clean.md").write_text("# Транскрипт\n")
+    m = json.loads((meeting / "meeting.json").read_text())
+    m["marks"] = [215.4, 12.0, 3725]
+    write_json(meeting / "meeting.json", m)
+    fake_llm.reply = "# Зустріч\n"
+    steps_text.summary(meeting)
+    prompt = fake_llm.calls[0]["prompt"]
+    assert "00:12, 03:35, 1:02:05" in prompt and "## Позначені моменти" in prompt
+
+
+def test_no_marks_no_bookmarks_section(meeting, fake_llm):
+    (meeting / "transcript-clean.md").write_text("# Транскрипт\n")
+    fake_llm.reply = "# Зустріч\n"
+    steps_text.summary(meeting)
+    assert "Позначені моменти" not in fake_llm.calls[0]["prompt"]

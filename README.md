@@ -99,6 +99,11 @@ it into the second field.
   «Зберегти і оновити PDF». Renaming relabels the texts; nothing is transcribed again.
 - **Rename a project:** «Перейменувати…» in the project's menu (right-click in the sidebar, or the project picker).
   The folder, the archive and every call move to the new name; ready PDFs keep the old name in their header.
+- **Mark a moment:** while recording, press **⌃⌥B** in any app (or 🔖 in the toolbar). The summary gets
+  «Позначені моменти», the transcript shows 🔖 on that line and the timeline an orange tick. The hotkey is taken only
+  while recording.
+- **Listen from any moment:** hover a transcript line and press ▶, or click the who-spoke-when timeline. A player bar
+  opens under the transcript (⌥Space plays / pauses).
 - **Archive or delete:** a call's menu (right-click, or ⋯ in its header) has «Архівувати» and «Видалити назавжди».
   Archived calls leave every list; open them from «Архів» in the project menu and «Відновити» puts one back.
   «Видалити назавжди» asks first, then removes the folder for good (not to the Trash).

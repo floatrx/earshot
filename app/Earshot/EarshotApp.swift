@@ -228,6 +228,17 @@ final class AppModel {
         }
     }
 
+    /// Bookmarks the current moment of the recording; a no-op when nothing is recorded.
+    func addMark() {
+        guard recorder.isRecording else { return }
+        let before = recorder.marks.count
+        recorder.addMark(model: self)
+        if recorder.marks.count > before {
+            NSHapticFeedbackManager.defaultPerformer.perform(.levelChange, performanceTime: .now)
+            NSSound(named: "Tink")?.play()
+        }
+    }
+
     /// Bumped on every status or note change, so lists and the board reload at once instead of on the next poll.
     var notesRevision = 0
 

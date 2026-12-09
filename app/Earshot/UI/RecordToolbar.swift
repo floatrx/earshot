@@ -14,6 +14,19 @@ struct RecordToolbar: ToolbarContent {
                     Text(Duration.seconds(model.recorder.elapsed).formatted(.time(pattern: .minuteSecond)))
                         .monospacedDigit()
                     LevelWave(mic: model.recorder.micHistory, system: model.recorder.systemHistory)
+                    Button { model.addMark() } label: {
+                        HStack(spacing: 3) {
+                            Image(systemName: model.recorder.marks.isEmpty ? "bookmark" : "bookmark.fill")
+                            if !model.recorder.marks.isEmpty {
+                                Text("\(model.recorder.marks.count)").monospacedDigit()
+                                    .contentTransition(.numericText(value: Double(model.recorder.marks.count)))
+                            }
+                        }
+                        .foregroundStyle(model.recorder.marks.isEmpty ? Color.secondary : Color.orange)
+                        .animation(.snappy, value: model.recorder.marks.count)
+                    }
+                    .buttonStyle(.borderless)
+                    .help("Позначити момент як важливий (⌃⌥B з будь-якої апки)")
                 }
                 .padding(.horizontal, 8)
             }

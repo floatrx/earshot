@@ -4,6 +4,9 @@ import SwiftUI
 /// «Хто коли говорив»: one lane per speaker over the call. Hover shows the phrase; a click opens the transcript there.
 struct TimelineView: View {
     let timeline: CallTimeline
+    var marks: [Double] = []
+    var playhead: Double?
+    var canPlay = false
     let jump: (Double) -> Void
     @Environment(\.colorScheme) private var scheme
     @State private var hover: (lane: CallTimeline.Lane, span: CallTimeline.Span)?
@@ -45,6 +48,14 @@ struct TimelineView: View {
                         .clipShape(RoundedRectangle(cornerRadius: 3))
                         .opacity(hover == nil || hover?.span == span ? 1 : 0.55)
                 }
+            }
+            ForEach(marks, id: \.self) { t in
+                RuleMark(x: .value("Позначка", t))
+                    .foregroundStyle(.orange)
+                    .lineStyle(StrokeStyle(lineWidth: 1.5, dash: [3, 2]))
+            }
+            if let playhead {
+                RuleMark(x: .value("Зараз", playhead)).foregroundStyle(.primary).lineStyle(StrokeStyle(lineWidth: 1.5))
             }
         }
         .chartXScale(domain: 0...max(timeline.duration, 1))
@@ -91,7 +102,8 @@ struct TimelineView: View {
             }
             Text(String(h.span.text.prefix(140)) + (h.span.text.count > 140 ? "…" : ""))
                 .font(.caption).frame(maxWidth: 240, alignment: .leading).lineLimit(3)
-            Text("Клік — відкрити в транскрипті").font(.caption2).foregroundStyle(.tertiary)
+            Text(canPlay ? "Клік — слухати звідси й відкрити в транскрипті" : "Клік — відкрити в транскрипті")
+                .font(.caption2).foregroundStyle(.tertiary)
         }
         .padding(8)
         .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 8))

@@ -13,6 +13,7 @@ struct MeetingDetailView: View {
     @State private var copied = false
     /// Narrow detail column: the tabs fold into one menu so «Записати» never lands in the toolbar overflow.
     @State private var compactTabs = false
+    @State private var player = CallPlayer()
     /// Set when the call was opened from the board: shows «← Дошка».
     var backToBoard: (() -> Void)? = nil
 
@@ -32,9 +33,11 @@ struct MeetingDetailView: View {
         VStack(spacing: 0) {
             header
             if let timeline, showTimeline {
-                TimelineView(timeline: timeline) { t in
+                TimelineView(timeline: timeline, marks: marks, playhead: player.isActive ? player.position : nil,
+                             canPlay: player.available) { t in
                     jumpTo = t
                     tab = .transcript
+                    player.play(from: t)
                 }
                 .padding(.horizontal, 16).padding(.bottom, 12)
             }
@@ -46,9 +49,18 @@ struct MeetingDetailView: View {
             case .notes: NotesView(ref: ref)
             case .ask: ChatView(ref: ref)
             }
+            if player.isActive {
+                Divider()
+                PlayerBar(player: player, marks: marks)
+            }
             Divider()
             footer
         }
+        .onAppear { player.load(ref.url, meeting: ref.meeting) }
+        .onChange(of: ref.url) { player.load(ref.url, meeting: ref.meeting) }
+        // The m4a files appear only after the pipeline's encode step: look again as the status moves on.
+        .onChange(of: ref.status) { if !player.available { player.close(); player.load(ref.url, meeting: ref.meeting) } }
+        .onDisappear { player.close() }
         .onGeometryChange(for: Bool.self) { $0.size.width < 900 } action: { compactTabs = $0 }
         .task(id: ref.url) {
             let url = ref.url, people = model.people.people, roster = model.meetings.roster(of: ref.meeting?.project ?? "")
@@ -132,7 +144,9 @@ struct MeetingDetailView: View {
         let url = ["transcript-clean.md", "transcript-raw.md"].map { ref.url.appendingPathComponent($0) }
             .first { FileManager.default.fileExists(atPath: $0.path) }
         if let url {
-            TranscriptView(url: url, jumpTo: $jumpTo)
+            TranscriptView(url: url, jumpTo: $jumpTo, marks: marks,
+                           playhead: player.isActive ? player.position : nil,
+                           play: player.available ? { player.play(from: $0) } : nil)
         } else {
             placeholder("Транскрипту ще нема", "Він з'явиться після кроку merge.")
         }
@@ -177,6 +191,8 @@ struct MeetingDetailView: View {
         Task { try? await Task.sleep(for: .seconds(2)); withAnimation { copied = false } }
     }
 
+    private var marks: [Double] { ref.meeting?.marks ?? [] }
+
     private func placeholder(_ title: String, _ text: String) -> some View {
         ContentUnavailableView(title, systemImage: "hourglass", description: Text(text))
             .frame(maxHeight: .infinity)
@@ -213,6 +229,11 @@ enum TranscriptDocument {
         return parts.reduce(0) { $0 * 60 + $1 }
     }
 
+    /// The turns that cover the given seconds: for each, the last timed turn starting at or before it.
+    static func turnIDs(for seconds: [Double], in turns: [Turn]) -> Set<Int> {
+        Set(seconds.compactMap { t in turns.last(where: { ($0.seconds ?? .infinity) <= t })?.id })
+    }
+
     static func turns(from text: String) -> [Turn] {
         text.split(separator: "\n", omittingEmptySubsequences: true).enumerated().map { i, raw in
             var line = String(raw)
@@ -228,8 +249,12 @@ struct TranscriptView: View {
     @Environment(AppModel.self) private var model
     let url: URL
     @Binding var jumpTo: Double?
+    var marks: [Double] = []
+    var playhead: Double?
+    var play: ((Double) -> Void)?
     @State private var turns: [TranscriptDocument.Turn]?
     @State private var highlighted: Int?
+    @State private var hovered: Int?
 
     var body: some View {
         Group {
@@ -237,15 +262,30 @@ struct TranscriptView: View {
                 ScrollViewReader { proxy in
                     ScrollView {
                         LazyVStack(alignment: .leading, spacing: 10) {
+                            let marked = TranscriptDocument.turnIDs(for: marks, in: turns)
+                            let playing = playhead.flatMap { TranscriptDocument.turnIDs(for: [$0], in: turns).first }
                             ForEach(turns) { t in
-                                Text(t.text).font(.system(size: (t.isHeading ? 17 : 13) * model.settings.textScale,
-                                                          weight: t.isHeading ? .semibold : .regular))
-                                    .textSelection(.enabled)
-                                    .frame(maxWidth: .infinity, alignment: .leading)
-                                    .padding(.horizontal, 6).padding(.vertical, 3)
-                                    .background(highlighted == t.id ? Color.accentColor.opacity(0.18) : .clear,
-                                                in: RoundedRectangle(cornerRadius: 6))
-                                    .id(t.id)
+                                HStack(alignment: .firstTextBaseline, spacing: 6) {
+                                    if marked.contains(t.id) {
+                                        Image(systemName: "bookmark.fill").font(.caption).foregroundStyle(.orange)
+                                            .help("Позначено під час запису")
+                                    }
+                                    Text(t.text).font(.system(size: (t.isHeading ? 17 : 13) * model.settings.textScale,
+                                                              weight: t.isHeading ? .semibold : .regular))
+                                        .textSelection(.enabled)
+                                        .frame(maxWidth: .infinity, alignment: .leading)
+                                    if let play, let s = t.seconds, hovered == t.id {
+                                        Button { play(s) } label: { Image(systemName: "play.circle.fill").font(.title3) }
+                                            .buttonStyle(.borderless).help("Слухати з цього місця")
+                                    }
+                                }
+                                .padding(.horizontal, 6).padding(.vertical, 3)
+                                .background(background(t.id, playing: playing), in: RoundedRectangle(cornerRadius: 6))
+                                .contentShape(Rectangle())
+                                .onHover { inside in
+                                    if inside { hovered = t.id } else if hovered == t.id { hovered = nil }
+                                }
+                                .id(t.id)
                             }
                         }
                         .padding(16)
@@ -263,6 +303,12 @@ struct TranscriptView: View {
                 TranscriptDocument.turns(from: (try? String(contentsOf: url, encoding: .utf8)) ?? "")
             }.value
         }
+    }
+
+    private func background(_ id: Int, playing: Int?) -> Color {
+        if highlighted == id { return Color.accentColor.opacity(0.18) }
+        if playing == id { return Color.accentColor.opacity(0.10) }
+        return hovered == id && play != nil ? Color.secondary.opacity(0.06) : .clear
     }
 
     /// Scrolls to the turn that covers `jumpTo` (the last one starting at or before it) and flashes it.

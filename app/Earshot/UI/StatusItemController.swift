@@ -64,6 +64,7 @@ final class StatusItemController: NSObject {
         let menu = NSMenu()
         if model.recorder.isRecording {
             menu.addItem(action("Зупинити запис", #selector(stopRecording)))
+            menu.addItem(action("Позначити момент (⌃⌥B)", #selector(addMark)))
         } else {
             menu.addItem(action("Почати запис (\(lastProject))", #selector(startRecording)))
         }
@@ -88,6 +89,7 @@ final class StatusItemController: NSObject {
 
     @objc private func startRecording() { model.startManualRecording(project: lastProject) }
     @objc private func stopRecording() { model.stopRecording() }
+    @objc private func addMark() { model.addMark() }
     @objc private func openWindow() { window.show() }
     @objc private func openSettings() { settings.show() }
     @objc private func quit() { NSApp.terminate(nil) }   // applicationShouldTerminate stops a recording

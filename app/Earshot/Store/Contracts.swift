@@ -114,6 +114,8 @@ struct MeetingFile: VersionedContract, Hashable {
     var description: String?
     /// Taken from the summary's title by the pipeline.
     var topic: String?
+    /// Seconds from the start that the owner bookmarked as important while recording (⌃⌥B).
+    var marks: [Double]?
 }
 
 struct Sample: Codable, Hashable {

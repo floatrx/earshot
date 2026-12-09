@@ -87,6 +87,7 @@ class Meeting:
     title: str | None = None        # set by the user in the app; wins over topic
     description: str | None = None  # the user's note; context for the summary
     topic: str | None = None        # taken from the summary's title by the pipeline
+    marks: list[float] | None = None  # seconds the owner bookmarked as important while recording
 
     @property
     def display_title(self) -> str:
@@ -155,7 +156,7 @@ class _PeopleFile:
 
 def load_meeting(path: Path) -> Meeting:
     data, p = _read(path, "meeting.json")
-    m = _build(Meeting, data, p.name, {"endedAt", "title", "description", "topic"})
+    m = _build(Meeting, data, p.name, {"endedAt", "title", "description", "topic", "marks"})
     if m.mode not in ("call", "manual", "import"):
         raise ContractError(f"{p.name}: bad mode {m.mode!r}")
     if "system" not in m.tracks:

@@ -176,10 +176,11 @@ def summary(d: Path) -> None:
         role = "власник запису" if sp.id == "ME" else (sp.role if sp.role and not sp.unknown else "невідомо")
         lines.append(f"  - {who} — {role}")
     note = (m.description or "").strip()
+    context = f"- The owner's note about this call (context, not a source of facts): {note}\n" if note else ""
+    context += marks_instruction(m.marks)
     prompt = _prompt("summary", project=m.project, date=m.startedAt[:10], duration=duration_label(d), app=m.appName,
                      participants="\n".join(lines),
-                     owner_context=f"- The owner's note about this call (context, not a source of facts): {note}\n"
-                     if note else "",
+                     owner_context=context,
                      example=(PROMPTS / "summary-example.md").read_text(encoding="utf-8"),
                      transcript=(d / "transcript-clean.md").read_text(encoding="utf-8"))
     text = str(llm.run(prompt, d / "work", tier="smart")).strip() + "\n"
@@ -188,6 +189,21 @@ def summary(d: Path) -> None:
         text = f"> ⚠️ Учасники не розпізнані: {n}\n\n" + text
     _write(d / "summary.md", text)
     save_topic(d, topic_of(text))
+
+
+def mmss(seconds: float) -> str:
+    s = max(0, int(seconds))
+    return f"{s // 3600}:{s % 3600 // 60:02d}:{s % 60:02d}" if s >= 3600 else f"{s // 60:02d}:{s % 60:02d}"
+
+
+def marks_instruction(marks: list[float] | None) -> str:
+    """The owner's bookmarks (⌃⌥B while recording) as a summary instruction; empty without marks."""
+    if not marks:
+        return ""
+    times = ", ".join(mmss(t) for t in sorted(marks))
+    return ("- The owner bookmarked these moments as important while recording: " + times + ". Right after "
+            "`## TL;DR`, add `## Позначені моменти`: one bullet per bookmark, `**[mm:ss]** — ` and what was said or "
+            "decided in the ~30 seconds before it. Give these moments weight in «Задачі» and «Рішення».\n")
 
 
 def topic_of(summary_md: str) -> str | None:

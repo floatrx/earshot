@@ -16,6 +16,8 @@ final class RecordingSession {
     private(set) var micLevel: Float = 0
     private(set) var systemLevel: Float = 0
     private(set) var elapsed: TimeInterval = 0
+    /// Moments the owner bookmarked (⌃⌥B), seconds from the start; also written to `meeting.json.marks`.
+    private(set) var marks: [Double] = []
     /// The last 30 s of levels (one sample per 0.1 s tick), oldest first, for the live wave.
     private(set) var micHistory: [Float] = []
     private(set) var systemHistory: [Float] = []
@@ -26,6 +28,8 @@ final class RecordingSession {
     private var tap: ProcessTap?
     private var writers: [String: TrackWriter] = [:]
     private var ticker: Timer?
+    /// ⌃⌥B, registered only while recording.
+    private var markKey: GlobalHotKey?
     private var starting = false
 
     var isRecording: Bool { active != nil }
@@ -67,6 +71,7 @@ final class RecordingSession {
             try tap.start(format: format, writer: sysWriter)
             active = Active(dir: dir, project: project, bundleId: bundleId, startedAt: Date())
             try? model.projects.rememberBundleId(bundleId, for: project)
+            markKey = GlobalHotKey.mark { [weak model] in model?.addMark() }
             ticker = Timer.scheduledTimer(withTimeInterval: 0.1, repeats: true) { [weak self] _ in
                 MainActor.assumeIsolated { self?.tick() }
             }
@@ -87,6 +92,16 @@ final class RecordingSession {
         systemHistory.append(systemLevel)
         if micHistory.count > Self.historyLength { micHistory.removeFirst(micHistory.count - Self.historyLength) }
         if systemHistory.count > Self.historyLength { systemHistory.removeFirst(systemHistory.count - Self.historyLength) }
+    }
+
+    /// Bookmarks the current second as important. Saved at once, so a crash keeps it.
+    func addMark(model: AppModel) {
+        guard let active else { return }
+        let t = (Date().timeIntervalSince(active.startedAt) * 10).rounded() / 10
+        guard marks.last.map({ t - $0 >= 2 }) ?? true else { return }   // a double press is one mark
+        marks.append(t)
+        let all = marks
+        try? model.meetings.update(active.dir) { $0.marks = all }
     }
 
     /// Stops both tracks, writes `endedAt` and the track offsets, and returns the meeting folder.
@@ -110,6 +125,8 @@ final class RecordingSession {
     private func cleanup() {
         ticker?.invalidate()
         ticker = nil
+        markKey?.unregister()
+        markKey = nil
         mic?.stop()
         tap?.stop()
         writers.values.forEach { $0.close() }
@@ -121,5 +138,6 @@ final class RecordingSession {
         micHistory = []
         systemHistory = []
         elapsed = 0
+        marks = []
     }
 }
