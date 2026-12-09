@@ -337,7 +337,12 @@ enum AIHandoff {
     static func text(for ref: MeetingRef, people: [String], kind: Kind = .full) -> String {
         let summary = ref.url.appendingPathComponent("summary.md").path
         let transcript = ref.url.appendingPathComponent("transcript-clean.md").path
-        if kind == .pathsOnly { return "`\(summary)`\n`\(transcript)`" }
+        // My comments as a file reference too: the file stays current after the prompt is pasted.
+        let hasNotes = !(ref.notes?.comments.isEmpty ?? true) || !(ref.notes?.doneTasks ?? []).isEmpty
+        let notesPath = NotesStore.url(ref.url).path
+        if kind == .pathsOnly {
+            return (["`\(summary)`", "`\(transcript)`"] + (hasNotes ? ["`\(notesPath)`"] : [])).joined(separator: "\n")
+        }
         let m = ref.meeting
         let facts = [m?.project, m.map { String($0.startedAt.prefix(10)) },
                      people.isEmpty ? nil : "учасники: " + people.joined(separator: ", ")].compactMap { $0 }
@@ -351,6 +356,9 @@ enum AIHandoff {
             if !done.isEmpty { lines.append("Уже зроблено (не бери в роботу): " + done.joined(separator: "; ") + ".") }
         }
         lines.append("Вижимка: `\(summary)`")
+        if hasNotes {
+            lines.append("Мої коментарі до дзвінка: `\(notesPath)` (коментарі — `entries[].text`, зроблені задачі — `doneTasks`).")
+        }
         if kind == .full {
             lines.append("Повна розмова: `\(transcript)`")
             lines.append("Спершу прочитай вижимку; у повну розмову йди за цитатами й деталями.")

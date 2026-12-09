@@ -171,7 +171,7 @@ struct MeetingDetailView: View {
             }
             .fixedSize()
             .disabled(!FileManager.default.fileExists(atPath: ref.url.appendingPathComponent("summary.md").path))
-            .help("Промпт зі шляхами до вижимки й розмови — встав його в сесію Claude")
+            .help("Промпт зі шляхами до вижимки, розмови й моїх коментарів — встав його в сесію Claude")
             Button("Відкрити папку") { NSWorkspace.shared.open(ref.url) }
             Button("Повторити обробку") { model.runner.enqueue(ref.url, from: "transcribe") }
                 .disabled(ref.url.isSameFolder(model.runner.current) || ref.meeting?.endedAt == nil || model.meetings.isArchived(ref.url))

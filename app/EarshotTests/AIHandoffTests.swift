@@ -40,4 +40,17 @@ final class AIHandoffTests: XCTestCase {
         XCTAssertFalse(text.contains("TODO →"))                               // status lines are not notes
         XCTAssertFalse(AIHandoff.text(for: r, people: [], kind: .pathsOnly).contains("замітки"))
     }
+
+    func testNotesFileIsReferencedWhenThereAreComments() {
+        var r = ref()
+        let path = "/Users/x/Meetings/Acme/2026-12-08 1915 Запис/notes.json"
+        XCTAssertFalse(AIHandoff.text(for: r, people: []).contains("notes.json"))          // no notes: no reference
+        r.notes = NotesFile(status: .doing, entries: [NoteEntry(at: "2026-12-09T10:14:00+02:00", from: .todo, to: .doing)])
+        XCTAssertFalse(AIHandoff.text(for: r, people: []).contains("notes.json"))          // only a status line
+        r.notes?.entries.append(NoteEntry(at: "2026-12-09T12:02:00+02:00", text: "чекаю дизайн"))
+        XCTAssertTrue(AIHandoff.text(for: r, people: []).contains("Мої коментарі до дзвінка: `\(path)`"))
+        XCTAssertTrue(AIHandoff.text(for: r, people: [], kind: .summaryOnly).contains("`\(path)`"))
+        XCTAssertEqual(AIHandoff.text(for: r, people: [], kind: .pathsOnly).split(separator: "\n").last.map(String.init),
+                       "`\(path)`")
+    }
 }
