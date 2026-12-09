@@ -44,12 +44,15 @@ struct RecordToolbar: ToolbarContent {
                 .help("Записати мій мікрофон і звук системи")
             }
         }
-        if #available(macOS 26.0, *) {
-            // Its own item without a shared glass capsule: next to «Записати», not merged into it.
-            ToolbarItem(placement: .primaryAction) { settingsButton }
-                .sharedBackgroundVisibility(.hidden)
-        } else {
-            ToolbarItem(placement: .primaryAction) { settingsButton }
+        // Hidden while recording, so «Зупинити» never lands in the overflow menu (⌘, and the menu-bar menu still work).
+        if !model.recorder.isRecording {
+            if #available(macOS 26.0, *) {
+                // Its own item without a shared glass capsule: next to «Записати», not merged into it.
+                ToolbarItem(placement: .primaryAction) { settingsButton }
+                    .sharedBackgroundVisibility(.hidden)
+            } else {
+                ToolbarItem(placement: .primaryAction) { settingsButton }
+            }
         }
     }
 
@@ -124,7 +127,7 @@ struct LevelWave: View {
                 draw(system, up: false, color: SeriesColor.color(1, scheme))
                 ctx.fill(Path(CGRect(x: 0, y: mid - 0.25, width: size.width, height: 0.5)), with: .color(.secondary.opacity(0.4)))
             }
-            .frame(width: 110, height: 22)
+            .frame(width: 64, height: 22)
         }
         .help("Останні 30 с: мік (синій) угорі, звук дзвінка (помаранчевий) внизу. Порожня половина — ця доріжка нічого не чує.")
         .accessibilityLabel("Рівні звуку: мік і система")

@@ -11,8 +11,10 @@ struct MeetingDetailView: View {
     @AppStorage("showTimeline") private var showTimeline = true
     @State private var deleting = false
     @State private var copied = false
-    @AppStorage("returnToBoard") private var returnToBoard = false
-    @AppStorage("mainView") private var mainView = MainViewMode.list
+    /// Narrow detail column: the tabs fold into one menu so «Записати» never lands in the toolbar overflow.
+    @State private var compactTabs = false
+    /// Set when the call was opened from the board: shows «← Дошка».
+    var backToBoard: (() -> Void)? = nil
 
     /// What this call cost (transcription + paid LLM), nil before anything was paid.
     private var cost: Double? {
@@ -47,6 +49,7 @@ struct MeetingDetailView: View {
             Divider()
             footer
         }
+        .onGeometryChange(for: Bool.self) { $0.size.width < 900 } action: { compactTabs = $0 }
         .task(id: ref.url) {
             let url = ref.url, people = model.people.people, roster = model.meetings.roster(of: ref.meeting?.project ?? "")
             timeline = await Task.detached { CallTimeline.load(meeting: url, people: people, roster: roster) }.value
@@ -54,19 +57,26 @@ struct MeetingDetailView: View {
         .toolbar {
             // The tabs sit in the window toolbar, on one line with the project picker and «Записати».
             ToolbarItem(placement: .principal) {
-                Picker("Вкладка", selection: $tab) {
-                    ForEach(Tab.allCases, id: \.self) { Text($0.title).tag($0) }
+                if compactTabs {
+                    Picker("Вкладка", selection: $tab) {
+                        ForEach(Tab.allCases, id: \.self) { Text($0.title).tag($0) }
+                    }
+                    .pickerStyle(.menu).labelsHidden().fixedSize()
+                } else {
+                    Picker("Вкладка", selection: $tab) {
+                        ForEach(Tab.allCases, id: \.self) { Text($0.title).tag($0) }
+                    }
+                    // Five tabs: the small size keeps «Записати» and ⚙︎ out of the toolbar's overflow menu.
+                    .pickerStyle(.segmented).labelsHidden().controlSize(.small).fixedSize()
                 }
-                // Five tabs: the small size keeps «Записати» and ⚙︎ out of the toolbar's overflow menu.
-                .pickerStyle(.segmented).labelsHidden().controlSize(.small).fixedSize()
             }
         }
     }
 
     private var header: some View {
         HStack(alignment: .firstTextBaseline) {
-            if returnToBoard {
-                Button { mainView = .board } label: { Label("Дошка", systemImage: "chevron.left") }
+            if let backToBoard {
+                Button(action: backToBoard) { Label("Дошка", systemImage: "chevron.left") }
                     .buttonStyle(.borderless).help("Назад до дошки")
             }
             VStack(alignment: .leading, spacing: 2) {

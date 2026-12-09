@@ -9,7 +9,9 @@ struct NotesView: View {
     @State private var editing: String?
     @State private var editText = ""
     @State private var error: String?
-    @FocusState private var focused: Bool
+    @FocusState private var focus: Field?
+
+    private enum Field: Hashable { case input, edit(String) }
 
     var body: some View {
         VStack(spacing: 0) {
@@ -79,7 +81,7 @@ struct NotesView: View {
                 Spacer()
                 if editing != e.id {
                     Menu {
-                        Button("Редагувати") { editing = e.id; editText = e.text ?? "" }
+                        Button("Редагувати") { startEdit(e) }
                         Button("Видалити", role: .destructive) { perform { try NotesStore.delete(e.id, in: ref.url) } }
                     } label: { Image(systemName: "ellipsis") }
                         .menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize()
@@ -88,15 +90,17 @@ struct NotesView: View {
             if editing == e.id {
                 TextField("Замітка", text: $editText, axis: .vertical)
                     .textFieldStyle(.roundedBorder).lineLimit(1...10)
+                    .focused($focus, equals: .edit(e.id))
                     .onSubmit { saveEdit(e.id) }
+                    .onExitCommand { editing = nil; focus = .input }
                 HStack {
                     Spacer()
-                    Button("Скасувати") { editing = nil }
+                    Button("Скасувати") { editing = nil; focus = .input }
                     Button("Зберегти") { saveEdit(e.id) }.keyboardShortcut(.defaultAction)
                 }
                 .controlSize(.small)
             } else {
-                Text(LocalizedStringKey(e.text ?? "")).font(.system(size: 13 * model.settings.textScale))
+                Text(Self.markdown(e.text ?? "")).font(.system(size: 13 * model.settings.textScale))
                     .textSelection(.enabled)
                     .frame(maxWidth: .infinity, alignment: .leading)
             }
@@ -104,7 +108,7 @@ struct NotesView: View {
         .padding(12)
         .background(Color.secondary.opacity(0.08), in: RoundedRectangle(cornerRadius: 12))
         .contextMenu {
-            Button("Редагувати") { editing = e.id; editText = e.text ?? "" }
+            Button("Редагувати") { startEdit(e) }
             Button("Скопіювати") {
                 NSPasteboard.general.clearContents()
                 NSPasteboard.general.setString(e.text ?? "", forType: .string)
@@ -117,7 +121,7 @@ struct NotesView: View {
     private var input: some View {
         HStack(alignment: .bottom, spacing: 8) {
             TextField("Нова замітка…  (⌥⏎ — новий рядок)", text: $draft, axis: .vertical)
-                .textFieldStyle(.plain).lineLimit(1...6).focused($focused)
+                .textFieldStyle(.plain).lineLimit(1...6).focused($focus, equals: .input)
                 .onSubmit(add)
             Button(action: add) { Label("Додати", systemImage: "arrow.up.circle.fill") }
                 .disabled(draft.nonEmpty == nil)
@@ -125,17 +129,31 @@ struct NotesView: View {
         .padding(12)
     }
 
+    /// Literal text with inline Markdown; never a localization key, so «50%» or «%@» stay as typed.
+    static func markdown(_ text: String) -> AttributedString {
+        (try? AttributedString(markdown: text, options: .init(interpretedSyntax: .inlineOnlyPreservingWhitespace)))
+            ?? AttributedString(text)
+    }
+
     private func add() {
         let text = draft
         perform { try NotesStore.add(text, to: ref.url) }
         if error == nil { draft = "" }
-        focused = true
+        focus = .input
+    }
+
+    private func startEdit(_ e: NoteEntry) {
+        editText = e.text ?? ""
+        editing = e.id
+        // The field appears in this update; focus it on the next one.
+        Task { @MainActor in focus = .edit(e.id) }
     }
 
     private func saveEdit(_ id: String) {
         let text = editText
         perform { try NotesStore.update(id, text: text, in: ref.url) }
         editing = nil
+        focus = .input
     }
 
     private func perform(_ action: () throws -> Void) {

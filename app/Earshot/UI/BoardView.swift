@@ -198,7 +198,11 @@ struct BoardView: View {
         Task {
             // One layout pass puts the hidden card in its new slot; then the floating card flies there.
             try? await Task.sleep(for: .milliseconds(40))
-            guard let slot = cardFrames[url], let origin = drag?.origin else { drag = nil; return }
+            guard var slot = cardFrames[url], let origin = drag?.origin else { drag = nil; return }
+            // A slot scrolled out of a long column has no fresh frame: land on the column's visible edge instead.
+            if let column = columnFrames[target], !column.intersects(slot) || slot.minY > column.maxY - 40 {
+                slot.origin = CGPoint(x: column.minX + 12, y: min(max(slot.minY, column.minY + 40), column.maxY - slot.height - 12))
+            }
             withAnimation(spring) {
                 drag?.translation = CGSize(width: slot.minX - origin.minX, height: slot.minY - origin.minY)
                 drag?.tilt = 0

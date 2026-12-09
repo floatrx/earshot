@@ -11,7 +11,8 @@ struct MainWindow: View {
     @State private var newProject = false
     @State private var styling: String?
     @AppStorage("mainView") private var mainView = MainViewMode.list
-    @AppStorage("returnToBoard") private var returnToBoard = false
+    /// The call opened from the board: only its header offers «← Дошка». Window state, never persisted.
+    @State private var openedFromBoard: URL?
     @State private var columns = NavigationSplitViewVisibility.all
 
     /// The board replaces the list and the detail; the archive has no board.
@@ -19,7 +20,14 @@ struct MainWindow: View {
 
     var body: some View {
         Group {
-            if model.settings.layout == .classic {
+            if model.settings.layout == .classic && boardMode {
+                // A three-column split ignores `.detailOnly`: the board gets its own two-column split, projects kept.
+                NavigationSplitView {
+                    sidebar
+                } detail: {
+                    detail
+                }
+            } else if model.settings.layout == .classic {
                 NavigationSplitView(columnVisibility: $columns) {
                     sidebar
                 } content: {
@@ -39,14 +47,14 @@ struct MainWindow: View {
         }
         .onChange(of: boardMode, initial: true) {
             withAnimation(.snappy) { columns = boardMode ? .detailOnly : .all }
-            if boardMode { returnToBoard = false }
+            if boardMode { openedFromBoard = nil }
         }
         .sheet(item: $styling) { name in ProjectLookSheet(project: name) }
         .alert("Не вдалося", isPresented: Binding(get: { model.moveError != nil },
                                                         set: { if !$0 { model.moveError = nil } })) {
             Button("OK") { model.moveError = nil }
         } message: { Text(model.moveError ?? "") }
-        .frame(minWidth: 860, minHeight: 600)
+        .frame(minWidth: 960, minHeight: 600)   // narrower, «Записати» falls into the toolbar overflow
         .task(id: PollKey(project: project, revision: model.notesRevision)) { [project] in await poll(project) }
         .onAppear {
             model.projects.reload()
@@ -66,7 +74,7 @@ struct MainWindow: View {
                     ProjectSwitcher(project: $project, newProject: $newProject, styling: $styling, mainView: $mainView)
                     BoardView(meetings: meetings, showProject: project == ProjectStore.all) { url in
                         meeting = url
-                        returnToBoard = true
+                        openedFromBoard = url
                         mainView = .list
                     }
                 }
@@ -74,7 +82,7 @@ struct MainWindow: View {
                 ProjectOverview(title: project == ProjectStore.all ? "Усі проєкти" : "Огляд проєкту «\(project)»",
                                 stats: ProjectStats.compute(meetings, owner: model.settings.ownerName))
             } else if let ref = meetings.first(where: { $0.url == meeting }) {
-                MeetingDetailView(ref: ref)
+                MeetingDetailView(ref: ref, backToBoard: ref.url == openedFromBoard ? { mainView = .board } : nil)
             } else {
                 ContentUnavailableView("Обери зустріч", systemImage: "text.bubble",
                                        description: Text("Тут з'являться вижимка, транскрипт і учасники."))
@@ -513,10 +521,9 @@ enum MainViewMode: String { case list, board }
 /// «Список | Дошка».
 struct ViewModePicker: View {
     @Binding var mainView: MainViewMode
-    @AppStorage("returnToBoard") private var returnToBoard = false
 
     var body: some View {
-        Picker("Вигляд", selection: Binding(get: { mainView }, set: { mainView = $0; returnToBoard = false })) {
+        Picker("Вигляд", selection: $mainView) {
             Image(systemName: "list.bullet").help("Список").tag(MainViewMode.list)
             Image(systemName: "rectangle.split.3x1").help("Дошка").tag(MainViewMode.board)
         }
