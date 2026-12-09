@@ -10,25 +10,36 @@ struct MainWindow: View {
     @State private var meetings: [MeetingRef] = []
     @State private var newProject = false
     @State private var styling: String?
+    @AppStorage("mainView") private var mainView = MainViewMode.list
+    @AppStorage("returnToBoard") private var returnToBoard = false
+    @State private var columns = NavigationSplitViewVisibility.all
+
+    /// The board replaces the list and the detail; the archive has no board.
+    private var boardMode: Bool { mainView == .board && project != ProjectStore.archive }
 
     var body: some View {
         Group {
             if model.settings.layout == .classic {
-                NavigationSplitView {
+                NavigationSplitView(columnVisibility: $columns) {
                     sidebar
                 } content: {
-                    list
+                    list.safeAreaInset(edge: .top, spacing: 0) { ViewModePicker(mainView: $mainView).padding(10) }
                 } detail: {
                     detail
                 }
             } else {
-                NavigationSplitView {
-                    list.safeAreaInset(edge: .top, spacing: 10) { ProjectSwitcher(project: $project, newProject: $newProject,
-                                                                                 styling: $styling) }
+                NavigationSplitView(columnVisibility: $columns) {
+                    list.safeAreaInset(edge: .top, spacing: 10) {
+                        ProjectSwitcher(project: $project, newProject: $newProject, styling: $styling, mainView: $mainView)
+                    }
                 } detail: {
                     detail
                 }
             }
+        }
+        .onChange(of: boardMode, initial: true) {
+            withAnimation(.snappy) { columns = boardMode ? .detailOnly : .all }
+            if boardMode { returnToBoard = false }
         }
         .sheet(item: $styling) { name in ProjectLookSheet(project: name) }
         .alert("Не вдалося", isPresented: Binding(get: { model.moveError != nil },
@@ -36,7 +47,7 @@ struct MainWindow: View {
             Button("OK") { model.moveError = nil }
         } message: { Text(model.moveError ?? "") }
         .frame(minWidth: 860, minHeight: 600)
-        .task(id: project) { [project] in await poll(project) }
+        .task(id: PollKey(project: project, revision: model.notesRevision)) { [project] in await poll(project) }
         .onAppear {
             model.projects.reload()
             if project == nil { project = model.projects.projects.first?.name ?? ProjectStore.inbox }
@@ -46,9 +57,20 @@ struct MainWindow: View {
         .sheet(isPresented: $newProject) { NewProjectSheet { project = $0 } }
     }
 
+    private struct PollKey: Hashable { let project: String?; let revision: Int }
+
     private var detail: some View {
         Group {
-            if meeting == overviewTag, let project {
+            if boardMode {
+                VStack(spacing: 0) {
+                    ProjectSwitcher(project: $project, newProject: $newProject, styling: $styling, mainView: $mainView)
+                    BoardView(meetings: meetings, showProject: project == ProjectStore.all) { url in
+                        meeting = url
+                        returnToBoard = true
+                        mainView = .list
+                    }
+                }
+            } else if meeting == overviewTag, let project {
                 ProjectOverview(title: project == ProjectStore.all ? "Усі проєкти" : "Огляд проєкту «\(project)»",
                                 stats: ProjectStats.compute(meetings, owner: model.settings.ownerName))
             } else if let ref = meetings.first(where: { $0.url == meeting }) {
@@ -151,7 +173,17 @@ struct MeetingRow: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
-            Text(ref.title).font(.body.weight(.medium)).lineLimit(1)
+            HStack(spacing: 6) {
+                if ref.callStatus != .todo {
+                    Image(systemName: ref.callStatus.symbol).foregroundStyle(BoardColors.color(ref.callStatus))
+                        .help(ref.callStatus.menuTitle)
+                }
+                Text(ref.title).font(.body.weight(.medium)).lineLimit(1)
+                if ref.commentCount > 0 {
+                    Label("\(ref.commentCount)", systemImage: "text.bubble").font(.caption).foregroundStyle(.secondary)
+                        .labelStyle(.titleAndIcon)
+                }
+            }
             if showProject, let p = ref.meeting?.project {
                 Text(p).font(.caption).foregroundStyle(.tertiary)
             }
@@ -173,6 +205,7 @@ struct MeetingRow: View {
                 Button("Відновити") { model.restoreMeeting(ref.url) }
             } else {
                 Button("Перейменувати…") { renaming = true }
+                StatusMenu(ref: ref)
                 Menu("Перемістити в") {
                     ForEach(model.projects.projects.filter { $0.name != ref.meeting?.project }) { p in
                         Button(p.name) { model.moveMeeting(ref.url, to: p.name) }
@@ -225,6 +258,22 @@ struct RenameMeetingSheet: View {
             dismiss()
         } catch {
             self.error = "Не вдалося зберегти meeting.json."
+        }
+    }
+}
+
+/// «Статус → …» for a call's menus: the same three columns as the board, without the board.
+struct StatusMenu: View {
+    @Environment(AppModel.self) private var model
+    let ref: MeetingRef
+
+    var body: some View {
+        Menu("Статус") {
+            ForEach(CallStatus.allCases) { s in
+                Toggle(isOn: Binding(get: { ref.callStatus == s }, set: { if $0 { model.setStatus(s, for: ref.url) } })) {
+                    Label("\(s.title) · \(s.menuTitle)", systemImage: s.symbol)
+                }
+            }
         }
     }
 }
@@ -380,6 +429,7 @@ struct ProjectSwitcher: View {
     @Binding var project: String?
     @Binding var newProject: Bool
     @Binding var styling: String?
+    @Binding var mainView: MainViewMode
 
     var body: some View {
         HStack(spacing: 8) {
@@ -412,6 +462,7 @@ struct ProjectSwitcher: View {
             .menuStyle(.borderlessButton).fixedSize()
             .help("Обрати проєкт")
             Spacer()
+            if project != ProjectStore.archive { ViewModePicker(mainView: $mainView) }
             Text("\(count)").font(.callout).foregroundStyle(.secondary).monospacedDigit()
         }
         .padding(.horizontal, 14).padding(.vertical, 10)
@@ -454,5 +505,21 @@ private struct DeleteConfirmation: ViewModifier {
         } message: {
             Text("Аудіо, транскрипт, вижимка й чат цього дзвінка зникнуть без можливості відновлення. Щоб просто прибрати його зі списку, архівуй.")
         }
+    }
+}
+
+enum MainViewMode: String { case list, board }
+
+/// «Список | Дошка».
+struct ViewModePicker: View {
+    @Binding var mainView: MainViewMode
+    @AppStorage("returnToBoard") private var returnToBoard = false
+
+    var body: some View {
+        Picker("Вигляд", selection: Binding(get: { mainView }, set: { mainView = $0; returnToBoard = false })) {
+            Image(systemName: "list.bullet").help("Список").tag(MainViewMode.list)
+            Image(systemName: "rectangle.split.3x1").help("Дошка").tag(MainViewMode.board)
+        }
+        .pickerStyle(.segmented).labelsHidden().fixedSize()
     }
 }

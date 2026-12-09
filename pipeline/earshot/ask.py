@@ -58,6 +58,24 @@ def _title(d: Path) -> str:
         return d.name
 
 
+STATUS_TITLES = {"todo": "TODO (not worked through yet)", "doing": "IN PROGRESS", "done": "DONE (worked through)"}
+
+
+def owner_notes(d: Path) -> str:
+    """The owner's board status and comments from the app's `notes.json`; empty when there is none."""
+    try:
+        data = json.loads((d / "notes.json").read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return ""
+    if not isinstance(data, dict):
+        return ""
+    lines = [f"Status: {STATUS_TITLES.get(data.get('status'), 'TODO (not worked through yet)')}"]
+    for e in data.get("entries") or []:
+        if isinstance(e, dict) and isinstance(e.get("text"), str) and e["text"].strip():
+            lines.append(f"- {str(e.get('at', ''))[:16].replace('T', ' ')}: {e['text'].strip()}")
+    return "\n".join(lines)
+
+
 def call_prompt(d: Path, question: str, history: list[dict]) -> str:
     m = load_meeting(d)
     try:
@@ -70,6 +88,7 @@ def call_prompt(d: Path, question: str, history: list[dict]) -> str:
         RULES.format(read_hint="", cite="[mm:ss]"),
         f"Call: {m.project} · {m.startedAt[:10]} · {m.display_title}\nParticipants: {people}"
         + (f"\nOwner's note: {m.description}" if m.description else ""),
+        *([f"## Owner's status and notes\n\n{notes}"] if (notes := owner_notes(d)) else []),
         "## Summary\n\n" + _read(d / "summary.md"),
         "## Transcript\n\n" + _read(d / "transcript-clean.md"),
         "## Conversation so far\n\n" + _history(history),
@@ -86,7 +105,9 @@ def project_prompt(project: Path, question: str, history: list[dict]) -> str:
             dropped.append(c.name)
             continue
         used += len(text)
-        parts.append(f"### {_title(c)}\nFolder: `{c.name}/` (full transcript: `{c.name}/transcript-clean.md`)\n\n{text}")
+        notes = owner_notes(c)
+        parts.append(f"### {_title(c)}\nFolder: `{c.name}/` (full transcript: `{c.name}/transcript-clean.md`)\n"
+                     + (f"{notes}\n" if notes else "") + f"\n{text}")
     people = load_people(project.parent)
     directory = "\n".join(f"- {t.name}{f' ({t.role})' if t.role else ''}" for t in people) or "(empty)"
     note = f"\n\nOlder calls not included (open their files if needed): {', '.join(dropped)}" if dropped else ""

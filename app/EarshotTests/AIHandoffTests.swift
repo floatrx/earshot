@@ -27,4 +27,17 @@ final class AIHandoffTests: XCTestCase {
         XCTAssertFalse(s.contains("учасники"))
         XCTAssertEqual(AIHandoff.text(for: ref(), people: [], kind: .pathsOnly).split(separator: "\n").count, 2)
     }
+
+    func testNotesAndStatusGoIntoThePrompt() {
+        var r = ref()
+        r.notes = NotesFile(status: .doing, entries: [
+            NoteEntry(at: "2026-12-09T10:14:00+02:00", from: .todo, to: .doing),
+            NoteEntry(at: "2026-12-09T12:02:00+02:00", text: "чекаю дизайн"),
+        ])
+        let text = AIHandoff.text(for: r, people: [])
+        XCTAssertTrue(text.contains("Статус: В роботі."), text)
+        XCTAssertTrue(text.contains("Мої замітки:\n- 2026-12-09 12:02: чекаю дизайн"), text)
+        XCTAssertFalse(text.contains("TODO →"))                               // status lines are not notes
+        XCTAssertFalse(AIHandoff.text(for: r, people: [], kind: .pathsOnly).contains("замітки"))
+    }
 }

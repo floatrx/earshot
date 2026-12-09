@@ -204,6 +204,22 @@ final class AppModel {
 
     var moveError: String?
 
+    /// Bumped on every status or note change, so lists and the board reload at once instead of on the next poll.
+    var notesRevision = 0
+
+    /// Moves a call to another board column; the change is logged in its notes feed.
+    @discardableResult
+    func setStatus(_ status: CallStatus, for url: URL) -> Bool {
+        do {
+            try NotesStore.setStatus(status, for: url)
+            notesRevision += 1
+            return true
+        } catch {
+            moveError = "Не вдалося зберегти статус: \(error.localizedDescription)"
+            return false
+        }
+    }
+
     func refreshInterrupted() {
         interrupted = projects.projects.flatMap { meetings.meetings(in: $0.name) }.filter(\.isInterrupted)
     }

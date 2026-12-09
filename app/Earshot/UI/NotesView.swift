@@ -1,0 +1,186 @@
+import SwiftUI
+
+/// «Замітки»: the call's status and the owner's comment feed, with status changes as grey lines.
+struct NotesView: View {
+    @Environment(AppModel.self) private var model
+    let ref: MeetingRef
+    @State private var notes = NotesFile()
+    @State private var draft = ""
+    @State private var editing: String?
+    @State private var editText = ""
+    @State private var error: String?
+    @FocusState private var focused: Bool
+
+    var body: some View {
+        VStack(spacing: 0) {
+            statusBar
+            Divider()
+            feed
+            Divider()
+            input
+        }
+        .task(id: TaskKey(url: ref.url, revision: model.notesRevision)) { notes = NotesStore.load(ref.url) ?? NotesFile() }
+    }
+
+    private struct TaskKey: Hashable { let url: URL; let revision: Int }
+
+    private var statusBar: some View {
+        HStack(spacing: 10) {
+            Text("Статус").font(.callout).foregroundStyle(.secondary)
+            Picker("Статус", selection: Binding(get: { notes.status }, set: { model.setStatus($0, for: ref.url) })) {
+                ForEach(CallStatus.allCases) { s in Label(s.title, systemImage: s.symbol).tag(s) }
+            }
+            .pickerStyle(.segmented).labelsHidden().fixedSize()
+            Spacer()
+            if let error { Text(error).font(.caption).foregroundStyle(.red) }
+        }
+        .padding(.horizontal, 16).padding(.vertical, 10)
+    }
+
+    private var feed: some View {
+        ScrollViewReader { proxy in
+            ScrollView {
+                LazyVStack(alignment: .leading, spacing: 10) {
+                    if notes.entries.isEmpty {
+                        ContentUnavailableView("Заміток ще нема", systemImage: "note.text",
+                                               description: Text("Пиши, що зроблено, що чекає і кого смикнути. Зміни статусу теж з'являються тут."))
+                            .padding(.top, 40)
+                    }
+                    ForEach(notes.entries) { e in
+                        if e.isStatusChange { statusLine(e) } else { comment(e) }
+                    }
+                    Color.clear.frame(height: 1).id("end")
+                }
+                .padding(16)
+                .animation(.snappy, value: notes.entries)
+            }
+            .onChange(of: notes.entries.count) { withAnimation(.snappy) { proxy.scrollTo("end", anchor: .bottom) } }
+            .onAppear { proxy.scrollTo("end", anchor: .bottom) }
+        }
+    }
+
+    private func statusLine(_ e: NoteEntry) -> some View {
+        HStack(spacing: 6) {
+            Image(systemName: e.to?.symbol ?? "circle").foregroundStyle(BoardColors.color(e.to ?? .todo))
+            Text("\(e.from?.title ?? "TODO") → \(e.to?.title ?? "")")
+            Text("·")
+            Text(NotesFormat.when(e.date))
+        }
+        .font(.caption).foregroundStyle(.secondary)
+        .frame(maxWidth: .infinity, alignment: .center)
+        .padding(.vertical, 2)
+        .transition(.opacity.combined(with: .move(edge: .bottom)))
+    }
+
+    private func comment(_ e: NoteEntry) -> some View {
+        VStack(alignment: .leading, spacing: 6) {
+            HStack {
+                Text(NotesFormat.when(e.date)).font(.caption).foregroundStyle(.secondary).monospacedDigit()
+                Spacer()
+                if editing != e.id {
+                    Menu {
+                        Button("Редагувати") { editing = e.id; editText = e.text ?? "" }
+                        Button("Видалити", role: .destructive) { perform { try NotesStore.delete(e.id, in: ref.url) } }
+                    } label: { Image(systemName: "ellipsis") }
+                        .menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize()
+                }
+            }
+            if editing == e.id {
+                TextField("Замітка", text: $editText, axis: .vertical)
+                    .textFieldStyle(.roundedBorder).lineLimit(1...10)
+                    .onSubmit { saveEdit(e.id) }
+                HStack {
+                    Spacer()
+                    Button("Скасувати") { editing = nil }
+                    Button("Зберегти") { saveEdit(e.id) }.keyboardShortcut(.defaultAction)
+                }
+                .controlSize(.small)
+            } else {
+                Text(LocalizedStringKey(e.text ?? "")).font(.system(size: 13 * model.settings.textScale))
+                    .textSelection(.enabled)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+            }
+        }
+        .padding(12)
+        .background(Color.secondary.opacity(0.08), in: RoundedRectangle(cornerRadius: 12))
+        .contextMenu {
+            Button("Редагувати") { editing = e.id; editText = e.text ?? "" }
+            Button("Скопіювати") {
+                NSPasteboard.general.clearContents()
+                NSPasteboard.general.setString(e.text ?? "", forType: .string)
+            }
+            Button("Видалити", role: .destructive) { perform { try NotesStore.delete(e.id, in: ref.url) } }
+        }
+        .transition(.opacity.combined(with: .scale(scale: 0.96, anchor: .bottom)))
+    }
+
+    private var input: some View {
+        HStack(alignment: .bottom, spacing: 8) {
+            TextField("Нова замітка…  (⌥⏎ — новий рядок)", text: $draft, axis: .vertical)
+                .textFieldStyle(.plain).lineLimit(1...6).focused($focused)
+                .onSubmit(add)
+            Button(action: add) { Label("Додати", systemImage: "arrow.up.circle.fill") }
+                .disabled(draft.nonEmpty == nil)
+        }
+        .padding(12)
+    }
+
+    private func add() {
+        let text = draft
+        perform { try NotesStore.add(text, to: ref.url) }
+        if error == nil { draft = "" }
+        focused = true
+    }
+
+    private func saveEdit(_ id: String) {
+        let text = editText
+        perform { try NotesStore.update(id, text: text, in: ref.url) }
+        editing = nil
+    }
+
+    private func perform(_ action: () throws -> Void) {
+        do {
+            try action()
+            error = nil
+            model.notesRevision += 1
+        } catch {
+            self.error = "Не вдалося зберегти notes.json"
+        }
+    }
+}
+
+enum NotesFormat {
+    /// «09.12 10:14», or «09.12.2025 10:14» for another year.
+    static func when(_ date: Date?) -> String {
+        guard let date else { return "" }
+        let f = DateFormatter()
+        f.locale = Locale(identifier: "uk_UA")
+        let sameYear = Calendar.current.isDate(date, equalTo: Date(), toGranularity: .year)
+        f.dateFormat = sameYear ? "dd.MM HH:mm" : "dd.MM.yyyy HH:mm"
+        return f.string(from: date)
+    }
+}
+
+/// Column colours, from the validated categorical palette (blue, amber, green).
+enum BoardColors {
+    static func color(_ s: CallStatus) -> Color {
+        switch s {
+        case .todo: Color(light: 0x257DE0, dark: 0x338CED)
+        case .doing: Color(light: 0xF2A600, dark: 0xD28E05)
+        case .done: Color(light: 0x00B894, dark: 0x00A888)
+        }
+    }
+}
+
+extension Color {
+    /// A colour that follows the window's appearance.
+    init(light: UInt32, dark: UInt32) {
+        func ns(_ hex: UInt32) -> NSColor {
+            NSColor(srgbRed: CGFloat((hex >> 16) & 0xff) / 255, green: CGFloat((hex >> 8) & 0xff) / 255,
+                    blue: CGFloat(hex & 0xff) / 255, alpha: 1)
+        }
+        self.init(nsColor: NSColor(name: nil) { appearance in
+            appearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua ? ns(dark) : ns(light)
+        })
+    }
+}

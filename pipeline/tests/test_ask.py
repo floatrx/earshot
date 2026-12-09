@@ -35,6 +35,23 @@ def test_call_prompt_has_summary_transcript_history_and_question(call):
     assert p.rstrip().endswith("Коли реліз?") and "[mm:ss]" in p
 
 
+def test_owner_notes_go_into_call_and_project_prompts(call):
+    assert "Owner's status" not in ask.call_prompt(call, "?", [])   # no notes.json: no section
+    (call / "notes.json").write_text(json.dumps({"version": 1, "status": "doing", "entries": [
+        {"id": "a", "at": "2026-12-09T10:14:00+02:00", "from": "todo", "to": "doing"},
+        {"id": "b", "at": "2026-12-09T12:02:00+02:00", "text": "чекаю дизайн"},
+    ]}, ensure_ascii=False), encoding="utf-8")
+    p = ask.call_prompt(call, "?", [])
+    assert "## Owner's status and notes\n\nStatus: IN PROGRESS\n- 2026-12-09 12:02: чекаю дизайн" in p
+    assert "todo" not in p.split("## Summary")[0].lower().split("status:")[1].split("\n")[0]
+    assert "Status: IN PROGRESS" in ask.project_prompt(call.parent, "?", [])
+
+
+def test_broken_notes_file_is_ignored(call):
+    (call / "notes.json").write_text("{ broken", encoding="utf-8")
+    assert "Owner's status" not in ask.call_prompt(call, "?", [])
+
+
 def test_project_prompt_lists_calls_newest_first_and_caps(call, monkeypatch):
     other = call.parent / "2026-12-01 1000 Zoom"
     other.mkdir()

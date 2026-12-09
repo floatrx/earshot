@@ -11,6 +11,8 @@ struct MeetingDetailView: View {
     @AppStorage("showTimeline") private var showTimeline = true
     @State private var deleting = false
     @State private var copied = false
+    @AppStorage("returnToBoard") private var returnToBoard = false
+    @AppStorage("mainView") private var mainView = MainViewMode.list
 
     /// What this call cost (transcription + paid LLM), nil before anything was paid.
     private var cost: Double? {
@@ -18,8 +20,10 @@ struct MeetingDetailView: View {
         return s.totalUSD > 0 ? s.totalUSD : nil
     }
 
-    enum Tab: String, CaseIterable { case summary = "summary", transcript, speakers, ask
-        var title: String { [.summary: "Вижимка", .transcript: "Транскрипт", .speakers: "Учасники", .ask: "Запитати"][self]! }
+    enum Tab: String, CaseIterable { case summary = "summary", transcript, speakers, notes, ask
+        var title: String {
+            [.summary: "Вижимка", .transcript: "Транскрипт", .speakers: "Учасники", .notes: "Замітки", .ask: "Запитати"][self]!
+        }
     }
 
     var body: some View {
@@ -37,6 +41,7 @@ struct MeetingDetailView: View {
             case .summary: summary
             case .transcript: transcript
             case .speakers: SpeakersView(ref: ref)
+            case .notes: NotesView(ref: ref)
             case .ask: ChatView(ref: ref)
             }
             Divider()
@@ -52,13 +57,18 @@ struct MeetingDetailView: View {
                 Picker("Вкладка", selection: $tab) {
                     ForEach(Tab.allCases, id: \.self) { Text($0.title).tag($0) }
                 }
-                .pickerStyle(.segmented).labelsHidden().fixedSize()
+                // Five tabs: the small size keeps «Записати» and ⚙︎ out of the toolbar's overflow menu.
+                .pickerStyle(.segmented).labelsHidden().controlSize(.small).fixedSize()
             }
         }
     }
 
     private var header: some View {
         HStack(alignment: .firstTextBaseline) {
+            if returnToBoard {
+                Button { mainView = .board } label: { Label("Дошка", systemImage: "chevron.left") }
+                    .buttonStyle(.borderless).help("Назад до дошки")
+            }
             VStack(alignment: .leading, spacing: 2) {
                 Text(ref.subtitle ?? ref.title).font(.title3.weight(.semibold)).textSelection(.enabled)
                 Text(([ref.meeting?.project, ref.subtitle == nil ? ref.meeting?.appName : ref.title]
@@ -85,6 +95,8 @@ struct MeetingDetailView: View {
             }
             Menu {
                 if !model.meetings.isArchived(ref.url) {
+                    StatusMenu(ref: ref)
+                    Divider()
                     Button("Архівувати") { model.archiveMeeting(ref.url) }
                 }
                 Button("Видалити назавжди…", role: .destructive) { deleting = true }

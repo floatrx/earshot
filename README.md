@@ -25,6 +25,8 @@ The app works in Ukrainian; the summaries are in Ukrainian too.
   week and the regulars, and a live level wave while recording.
 - ✅ **Tasks, ready for an AI session.** Every summary has a «Задачі» section. «Скопіювати для AI» puts a prompt
   with the summary and transcript paths on the clipboard.
+- 🗂 **A board for your calls.** TODO / IN PROGRESS / DONE: drag a call to show whether you have worked through
+  it, and keep your own dated notes on it.
 - 📁 **Projects.** Calls are grouped by project. Rename a call, add a note, drag it to another project.
 - 🔒 **Local first.** Recordings and texts stay in `~/Meetings`. Only the audio goes to OpenAI for transcription,
   and the transcript goes to the summary model you pick.
@@ -112,6 +114,18 @@ calls per week; who is on the calls most often.
 
 ![«Огляд проєкту»: tiles, minutes per week and the regulars](docs/screenshot-overview.png)
 
+## Board and notes
+
+Switch the call list to «Дошка» (the ▥ button next to the project). Every call is a card in **TODO**,
+**IN PROGRESS** or **DONE**; new calls start in TODO. Drag a card to another column: it lifts, the column opens a
+gap where it will land, and a card dropped in DONE gets a ✓. Click a card to open the call; «← Дошка» brings you
+back. The status is also in a call's menu («Статус»), so you can change it from the list.
+
+«Замітки» is a call's own feed: dated notes you can edit or delete, plus a grey line for every status change.
+The notes and the status go into «Скопіювати для AI» and into «Запитати».
+
+![«Дошка»: a call dragged into DONE](docs/screenshot-board.png)
+
 ## Ask about a call or a project
 
 The «Запитати» tab answers questions with the Claude Code CLI (`claude -p`, your Claude subscription) or, if you
@@ -162,6 +176,7 @@ Without this file the Telegram step is skipped.
       meeting.json               # app → pipeline: tracks, times, title, note, topic
       mic.m4a, system.m4a        # the recording (CAF while recording)
       speakers.json              # who is who
+      notes.json                 # your board status and notes (written by the app only)
       transcript-clean.md/.pdf, summary.md/.html/.pdf
       status.json                # pipeline progress
       work/                      # chunks, raw API responses, usage.json, pipeline.log

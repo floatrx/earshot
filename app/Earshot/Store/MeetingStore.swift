@@ -6,7 +6,16 @@ struct MeetingRef: Identifiable, Hashable {
     var status: StatusFile?
     /// Named participants (ME first) for the list row.
     var faces: [Face] = []
+    /// The owner's status and comments (`notes.json`); nil = TODO with no notes.
+    var notes: NotesFile?
     var id: URL { url }
+    var callStatus: CallStatus { notes?.status ?? .todo }
+    var commentCount: Int { notes?.comments.count ?? 0 }
+    /// Recorded length, nil while recording.
+    var duration: TimeInterval? {
+        guard let m = meeting, let a = ISODate.date(m.startedAt), let b = m.endedAt.flatMap(ISODate.date) else { return nil }
+        return max(0, b.timeIntervalSince(a))
+    }
     var title: String { url.lastPathComponent }
     /// What the call was about: the user's title, else the topic the pipeline recognised.
     var subtitle: String? { [meeting?.title, meeting?.topic].compactMap { $0?.nonEmpty }.first }
@@ -46,7 +55,8 @@ final class MeetingStore {
         let speakers = try? ContractIO.load(SpeakersFile.self, from: url.appendingPathComponent("speakers.json"))
         return MeetingRef(url: url, meeting: try? ContractIO.load(MeetingFile.self, from: file),
                           status: try? ContractIO.load(StatusFile.self, from: url.appendingPathComponent("status.json")),
-                          faces: Self.faces(speakers, roster: roster, people: people))
+                          faces: Self.faces(speakers, roster: roster, people: people),
+                          notes: NotesStore.load(url))
     }
 
     /// Named, recognised speakers with their faces, ME first; unknown speakers are left out of the row.
@@ -307,6 +317,11 @@ enum AIHandoff {
                      people.isEmpty ? nil : "учасники: " + people.joined(separator: ", ")].compactMap { $0 }
         var lines = ["Візьми як референс до задачі дзвінок «\(ref.subtitle ?? ref.title)» (\(facts.joined(separator: ", ")))."]
         if let note = m?.description?.nonEmpty { lines.append("Мій опис дзвінка: \(note)") }
+        if let notes = ref.notes, kind != .pathsOnly {
+            lines.append("Статус: \(notes.status.menuTitle).")
+            let comments = notes.comments.compactMap { e in e.text.map { "- \(String(e.at.prefix(16)).replacingOccurrences(of: "T", with: " ")): \($0)" } }
+            if !comments.isEmpty { lines.append("Мої замітки:\n" + comments.joined(separator: "\n")) }
+        }
         lines.append("Вижимка: `\(summary)`")
         if kind == .full {
             lines.append("Повна розмова: `\(transcript)`")
