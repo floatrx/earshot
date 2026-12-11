@@ -124,7 +124,7 @@ struct MeetingDetailView: View {
                     Divider()
                     Button("Архівувати") { model.archiveMeeting(ref.url) }
                 }
-                Button("Видалити назавжди…", role: .destructive) { deleting = true }
+                Button("Видалити назавжди", role: .destructive) { deleting = true }
             } label: { Image(systemName: "ellipsis.circle") }
                 .menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize().help("Архівувати або видалити")
             ChipView(chip: ref.chip(recordingDir: model.recorder.active?.dir))

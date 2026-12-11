@@ -70,7 +70,7 @@ final class StatusItemController: NSObject {
         }
         menu.addItem(.separator())
         menu.addItem(action("Відкрити EarShot", #selector(openWindow)))
-        menu.addItem(action("Налаштування…", #selector(openSettings), key: ","))
+        menu.addItem(action("Налаштування", #selector(openSettings), key: ","))
         menu.addItem(.separator())
         menu.addItem(action("Вийти", #selector(quit), key: "q"))
         guard let button = item.button else { return }

@@ -70,6 +70,24 @@ struct MainWindow: View {
             if UserDefaults.standard.bool(forKey: "openOverview") { meeting = overviewTag }
         }
         .sheet(isPresented: $newProject) { NewProjectSheet { project = $0 } }
+        .sheet(item: Binding(get: { model.transfer }, set: { model.transfer = $0 })) { t in
+            switch t {
+            case let .export(scope): ExportSheet(scope: scope)
+            case let .import(zip): ImportSheet(zip: zip)
+            }
+        }
+        // An EarShot zip dropped anywhere on the window opens the import preview.
+        .dropDestination(for: URL.self) { urls, _ in importZip(urls) }
+        // After an import, show where the calls landed.
+        .onChange(of: model.importedProject) {
+            if let p = model.importedProject { project = p; meeting = nil; model.importedProject = nil }
+        }
+    }
+
+    private func importZip(_ urls: [URL]) -> Bool {
+        guard let zip = urls.first(where: { $0.pathExtension.lowercased() == "zip" }) else { return false }
+        model.transfer = .import(zip)
+        return true
     }
 
     private struct PollKey: Hashable { let project: String?; let revision: Int }
@@ -108,9 +126,11 @@ struct MainWindow: View {
                                count: p.meetingCount, onDrop: { drop($0, on: p.name) })
                         .tag(p.name)
                         .contextMenu {
-                            Button("Підготуватися до дзвінка…") { preparing = p.name }
-                            Button("Перейменувати…") { renamingProject = p.name }
-                            Button("Іконка й колір…") { styling = p.name }
+                            Button("Підготуватися до дзвінка") { preparing = p.name }
+                            Button("Перейменувати") { renamingProject = p.name }
+                            Button("Іконка й колір") { styling = p.name }
+                            Divider()
+                            Button("Експортувати проєкт") { model.transfer = .export(.project(p.name)) }
                         }
                 }
             }
@@ -123,14 +143,20 @@ struct MainWindow: View {
             }
         }
         .safeAreaInset(edge: .bottom) {
-            Button { newProject = true } label: { Label("Новий проєкт", systemImage: "plus") }
-                .buttonStyle(.borderless).padding(10).frame(maxWidth: .infinity, alignment: .leading)
+            HStack {
+                Button { newProject = true } label: { Label("Новий проєкт", systemImage: "plus") }
+                    .buttonStyle(.borderless)
+                Spacer()
+                TransferMenu(project: nil)
+            }
+            .padding(10)
         }
         .navigationSplitViewColumnWidth(min: 180, ideal: 210)
     }
 
     /// Drops dragged calls on a project; the list then refreshes from disk.
     private func drop(_ urls: [URL], on project: String) -> Bool {
+        if importZip(urls) { return true }
         let moved = urls.compactMap { model.moveMeeting($0, to: project) }
         if !moved.isEmpty {
             meetings = self.project.map { model.meetings.meetings(in: $0) } ?? []
@@ -158,6 +184,11 @@ struct MainWindow: View {
                 Label("Зустрічей ще нема", systemImage: "waveform")
             } description: {
                 Text("Натисни «Записати» вгорі — або EarShot сам запропонує запис, коли почнеться дзвінок.")
+            } actions: {
+                // A new Mac starts empty: the backup from the old one is one click away.
+                if model.projects.projects.allSatisfy({ $0.meetingCount == 0 }) {
+                    Button("Імпортувати архів") { model.pickImport() }
+                }
             }
         } else {
             List(selection: $meeting) {
@@ -229,7 +260,7 @@ struct MeetingRow: View {
             if model.meetings.isArchived(ref.url) {
                 Button("Відновити") { model.restoreMeeting(ref.url) }
             } else {
-                Button("Перейменувати…") { renaming = true }
+                Button("Перейменувати") { renaming = true }
                 StatusMenu(ref: ref)
                 Menu("Перемістити в") {
                     ForEach(model.projects.projects.filter { $0.name != ref.meeting?.project }) { p in
@@ -238,8 +269,9 @@ struct MeetingRow: View {
                 }
                 Button("Архівувати") { model.archiveMeeting(ref.url) }
             }
+            Button("Експортувати") { model.transfer = .export(.call(ref.url)) }
             Divider()
-            Button("Видалити назавжди…", role: .destructive) { deleting = true }
+            Button("Видалити назавжди", role: .destructive) { deleting = true }
         }
         .deleteConfirmation(isPresented: $deleting, ref: ref)
         .sheet(isPresented: $renaming) { RenameMeetingSheet(ref: ref) }
@@ -539,19 +571,25 @@ struct ProjectSwitcher: View {
                     Label("Архів  \(model.meetings.archived().count)", systemImage: "archivebox")
                 }
                 Divider()
-                Button("Новий проєкт…") { newProject = true }
+                Button("Новий проєкт") { newProject = true }
                 if project != ProjectStore.all, project != ProjectStore.archive {
-                    Button("Запитати про проєкт…") {
+                    Button("Запитати про проєкт") {
                         UserDefaults.standard.set(ChatScope.project.rawValue, forKey: "chatScope")
                         UserDefaults.standard.set(MeetingDetailView.Tab.ask.rawValue, forKey: "detailTab")
                     }
                 }
                 if let current = project, current != ProjectStore.all, current != ProjectStore.archive,
                    current != ProjectStore.inbox {
-                    Button("Підготуватися до дзвінка…") { preparing = current }
-                    Button("Перейменувати «\(current)»…") { renaming = current }
-                    Button("Іконка й колір «\(current)»…") { styling = current }
+                    Button("Підготуватися до дзвінка") { preparing = current }
+                    Button("Перейменувати «\(current)»") { renaming = current }
+                    Button("Іконка й колір «\(current)»") { styling = current }
                 }
+                Divider()
+                if let current = project, current != ProjectStore.all, current != ProjectStore.archive {
+                    Button("Експортувати «\(current)»") { model.transfer = .export(.project(current)) }
+                }
+                Button("Експортувати все") { model.transfer = .export(.all) }
+                Button("Імпортувати") { model.pickImport() }
             } label: {
                 Label(currentName, systemImage: currentIcon).font(.headline)
             }
@@ -616,5 +654,22 @@ struct ViewModePicker: View {
             Image(systemName: "rectangle.split.3x1").help("Дошка").tag(MainViewMode.board)
         }
         .pickerStyle(.segmented).labelsHidden().fixedSize()
+    }
+}
+
+/// «Імпорт / експорт» next to «Новий проєкт» in the classic sidebar.
+struct TransferMenu: View {
+    @Environment(AppModel.self) private var model
+    let project: String?
+
+    var body: some View {
+        Menu {
+            Button("Імпортувати") { model.pickImport() }
+            Button("Експортувати все") { model.transfer = .export(.all) }
+        } label: {
+            Image(systemName: "arrow.up.arrow.down.circle")
+        }
+        .menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize()
+        .help("Імпорт і експорт записів (.zip)")
     }
 }

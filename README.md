@@ -140,6 +140,24 @@ task is checked it offers «в DONE». The notes, the status and the done tasks 
 
 ![«Дошка»: a call dragged into DONE](docs/screenshot-board.png)
 
+## Export and import
+
+Move calls to another Mac, keep a backup, or give a call to a colleague as one `.zip`:
+
+- **One call**: its menu → «Експортувати».
+- **A project**: the project menu → «Експортувати «Project»» (its archived calls come along).
+- **Everything**: the project menu → «Експортувати все» (all projects, Inbox and the archive).
+
+The archive holds the audio, transcripts, summaries, speakers, the project's icon, colour and people, and
+`earshot-export.json` (what is inside). «Включити мої замітки й чат» adds your notes, board status, done tasks and
+the AI chat history; turn it off for a colleague. Only processed calls go in: a call being recorded, processed or
+not finished yet is listed as skipped.
+
+Import with the project menu → «Імпортувати», or drop the `.zip` on the window. You see every project with
+the number of new calls before anything is written. Calls go to their own projects; a missing project is created.
+A call that already exists is skipped, never overwritten, and your own projects and faces stay as they are.
+Imported calls are never processed again and never sent to Telegram.
+
 ## Ask about a call or a project
 
 The «Запитати» tab answers questions with the Claude Code CLI (`claude -p`, your Claude subscription) or, if you

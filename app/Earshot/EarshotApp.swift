@@ -1,4 +1,5 @@
 import SwiftUI
+import UniformTypeIdentifiers
 import UserNotifications
 
 @main
@@ -156,6 +157,48 @@ final class AppModel {
         }
         projects.reload()
         refreshInterrupted()
+    }
+
+    // MARK: export / import
+
+    enum Transfer: Identifiable {
+        case export(ExportScope)
+        case `import`(URL)
+        var id: String {
+            switch self {
+            case let .export(scope): "export:" + scope.id
+            case let .import(url): "import:" + url.path
+            }
+        }
+    }
+
+    /// The export or import sheet the main window shows.
+    var transfer: Transfer?
+
+    /// Folder keys of the calls the pipeline or the recorder holds now: they are not exported.
+    var busyFolderKeys: Set<String> {
+        var urls = [recorder.active?.dir, runner.current].compactMap { $0 }
+        urls += runner.queue.map(\.dir)
+        urls += runner.pendingRetries
+        return Set(urls.map(\.folderKey))
+    }
+
+    func pickImport() {
+        let panel = NSOpenPanel()
+        panel.allowedContentTypes = [.zip]
+        panel.allowsMultipleSelection = false
+        panel.message = "Обери архів EarShot (.zip)"
+        if panel.runModal() == .OK, let url = panel.url { transfer = .import(url) }
+    }
+
+    /// The project the last import filled; the main window switches to it.
+    var importedProject: String?
+
+    /// After an import: projects, people and lists reload from disk.
+    func didImport() {
+        projects.reload()
+        people.reload()
+        notesRevision += 1
     }
 
     /// Archive, restore or delete a call; refused while it is recorded, processed or queued.
